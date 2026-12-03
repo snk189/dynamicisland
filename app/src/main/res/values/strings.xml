@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Dynamic Island</string>
     <string name="notification_listener_label">Dynamic Island Listener</string>
+    <string name="accessibility_service_desc">Draws Dynamic Island above the status bar &amp; notification shade and hides it in muted apps.</string>
 </resources>
