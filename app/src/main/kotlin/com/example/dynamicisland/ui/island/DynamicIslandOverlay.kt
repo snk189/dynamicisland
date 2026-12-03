@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,7 +86,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -307,10 +312,24 @@ fun DynamicIslandOverlay() {
                                 onDragStart = { totalDrag = 0f },
                                 onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
                                 onDragEnd = {
-                                    if (totalDrag > 70f) {
-                                        IslandRepository.cycleActiveTab(1)
-                                    } else if (totalDrag < -70f) {
-                                        IslandRepository.dismissCurrentActivity()
+                                    if (primaryTab == ActiveIslandTab.MUSIC) {
+                                        if (totalDrag < -60f) {
+                                            if (settings.hapticFeedback) {
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            }
+                                            IslandRepository.onMediaNext?.invoke()
+                                        } else if (totalDrag > 60f) {
+                                            if (settings.hapticFeedback) {
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            }
+                                            IslandRepository.onMediaPrevious?.invoke()
+                                        }
+                                    } else {
+                                        if (totalDrag > 70f) {
+                                            IslandRepository.cycleActiveTab(1)
+                                        } else if (totalDrag < -70f) {
+                                            IslandRepository.dismissCurrentActivity()
+                                        }
                                     }
                                 }
                             )
@@ -757,6 +776,7 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
             RealtimeMusicScrubber(
                 fraction = displayFraction,
                 accentColor = accentColor,
+                isPlaying = music.isPlaying,
                 isDragging = isDragging,
                 onDragStart = { f ->
                     isDragging = true
@@ -897,6 +917,7 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
 private fun RealtimeMusicScrubber(
     fraction: Float,
     accentColor: Color,
+    isPlaying: Boolean,
     isDragging: Boolean,
     onDragStart: (Float) -> Unit,
     onDrag: (Float) -> Unit,
@@ -904,13 +925,20 @@ private fun RealtimeMusicScrubber(
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     val clamped = fraction.coerceIn(0f, 1f)
-    val trackHeight = if (isDragging) 7.dp else 4.dp
+
+    val waveTransition = rememberInfiniteTransition(label = "scrubberWave")
+    val phase by waveTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "wavePhase"
+    )
 
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .height(22.dp)
+            .height(26.dp)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -933,23 +961,53 @@ private fun RealtimeMusicScrubber(
                 )
             }
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(trackHeight)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.18f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(clamped)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(accentColor, Color.White.copy(alpha = 0.9f))
-                        )
-                    )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val cy = size.height / 2f
+            val splitX = w * clamped
+
+            // Unplayed track
+            drawLine(
+                color = Color.White.copy(alpha = 0.22f),
+                start = androidx.compose.ui.geometry.Offset(splitX, cy),
+                end = androidx.compose.ui.geometry.Offset(w, cy),
+                strokeWidth = 6f,
+                cap = StrokeCap.Round
+            )
+
+            // Played animated sine-wave track
+            if (splitX > 2f) {
+                val amp = if (isPlaying && !isDragging) 6.5f else 0f
+                val freq = 0.085f
+                val activePhase = if (isPlaying) phase else 0f
+                val wavePath = Path()
+                var x = 0f
+                while (x <= splitX) {
+                    val y = cy + amp * kotlin.math.sin(x * freq - activePhase)
+                    if (x == 0f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                    x += 4f
+                }
+                val endY = cy + amp * kotlin.math.sin(splitX * freq - activePhase)
+                wavePath.lineTo(splitX, endY)
+
+                drawPath(
+                    path = wavePath,
+                    brush = Brush.horizontalGradient(listOf(accentColor, Color.White)),
+                    style = Stroke(width = if (isDragging) 9f else 7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            // Glowing pill thumb
+            val thumbRadius = if (isDragging) 14f else 10f
+            drawCircle(
+                color = accentColor.copy(alpha = 0.45f),
+                radius = thumbRadius + 5f,
+                center = androidx.compose.ui.geometry.Offset(splitX, cy)
+            )
+            drawCircle(
+                color = Color.White,
+                radius = thumbRadius,
+                center = androidx.compose.ui.geometry.Offset(splitX, cy)
             )
         }
     }

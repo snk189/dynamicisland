@@ -215,6 +215,7 @@ private fun AddCustomGestureDialog(
     var name by remember { mutableStateOf("") }
     var actionType by remember { mutableStateOf(CustomGestureActionType.TOGGLE_TORCH) }
     var selectedApp by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var appSearch by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -298,8 +299,18 @@ private fun AddCustomGestureDialog(
                 }
 
                 if (actionType == CustomGestureActionType.OPEN_APP) {
+                    OutlinedTextField(
+                        value = appSearch,
+                        onValueChange = { appSearch = it },
+                        placeholder = { Text("Search app to open...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val filtered = installedApps.filter {
+                        appSearch.isBlank() || it.second.contains(appSearch, ignoreCase = true)
+                    }
                     LazyColumn(modifier = Modifier.height(110.dp)) {
-                        items(installedApps) { (pkg, label) ->
+                        items(filtered) { (pkg, label) ->
                             val isSel = selectedApp?.first == pkg
                             Text(
                                 text = label,
