@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.provider.MediaStore
+import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.data.IslandRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,12 +14,15 @@ import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sqrt
 
 data class GesturePoint(val x: Float, val y: Float)
 
 enum class CustomGestureActionType(val label: String) {
     TOGGLE_TORCH("Toggle Torch"),
     OPEN_APP("Open App"),
+    RUN_AUTOMATION("Run Automation"),
+    TOGGLE_4G_5G("Toggle 4G / 5G"),
     PLAY_PAUSE_MUSIC("Play / Pause Music"),
     TOGGLE_DND("Toggle DND"),
     OPEN_CAMERA("Open Camera"),
@@ -31,13 +35,16 @@ data class CustomGesture(
     val actionType: CustomGestureActionType,
     val targetPackage: String = "",
     val targetAppName: String = "",
+    val targetAutomationId: String = "",
+    val targetAutomationName: String = "",
     val points: List<GesturePoint>
 )
 
 object GestureStore {
     private const val PREFS = "dynamic_island_gestures"
     private const val KEY_JSON = "custom_gestures_json"
-    private const val RESAMPLE_N = 32
+    private const val RESAMPLE_N = 48
+    private const val GRID_SIZE = 16
 
     private var prefs: SharedPreferences? = null
     private val _gestures = MutableStateFlow<List<CustomGesture>>(emptyList())
@@ -48,8 +55,7 @@ object GestureStore {
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs?.getString(KEY_JSON, null)
         if (raw == null) {
-            val defaults = defaultGestures()
-            save(defaults)
+            save(defaultGestures())
         } else {
             _gestures.value = parseJson(raw)
         }
@@ -73,24 +79,27 @@ object GestureStore {
         save(defaultGestures())
     }
 
+    /**
+     * Stroke-order and stroke-direction independent recognizer using a 16x16 blurred spatial grid.
+     * Drawing I as (vertical -> top -> bottom) or (bottom -> top -> vertical) produces the same match!
+     */
     fun recognize(rawPoints: List<GesturePoint>): Pair<CustomGesture, Float>? {
         if (rawPoints.size < 4 || _gestures.value.isEmpty()) return null
-        val candidate = normalize(resample(rawPoints, RESAMPLE_N))
+        val candidateGrid = rasterize(normalize(resample(rawPoints, RESAMPLE_N)))
         var bestGesture: CustomGesture? = null
-        var bestDist = Float.MAX_VALUE
+        var bestSim = -1f
 
         for (g in _gestures.value) {
             if (g.points.size < 4) continue
-            val template = normalize(resample(g.points, RESAMPLE_N))
-            val d = pathDistance(candidate, template)
-            if (d < bestDist) {
-                bestDist = d
+            val templateGrid = rasterize(normalize(resample(g.points, RESAMPLE_N)))
+            val sim = cosineSimilarity(candidateGrid, templateGrid)
+            if (sim > bestSim) {
+                bestSim = sim
                 bestGesture = g
             }
         }
-        // Threshold ~0.58 allows natural hand-drawn variation while rejecting random scribbles
-        return if (bestGesture != null && bestDist < 0.62f) {
-            bestGesture to (1f - (bestDist / 0.62f)).coerceIn(0f, 1f)
+        return if (bestGesture != null && bestSim >= 0.42f) {
+            bestGesture to bestSim
         } else {
             null
         }
@@ -102,6 +111,12 @@ object GestureStore {
             CustomGestureActionType.PLAY_PAUSE_MUSIC -> IslandRepository.onMediaPlayPause?.invoke()
             CustomGestureActionType.TOGGLE_DND -> IslandRepository.toggleDnd(context)
             CustomGestureActionType.START_1M_TIMER -> IslandRepository.startQuickTimer(60, "Quick Timer")
+            CustomGestureActionType.TOGGLE_4G_5G -> AutomationStore.runToggle4g5g(context)
+            CustomGestureActionType.RUN_AUTOMATION -> {
+                if (gesture.targetAutomationId.isNotBlank()) {
+                    AutomationStore.runById(context, gesture.targetAutomationId)
+                }
+            }
             CustomGestureActionType.OPEN_CAMERA -> {
                 try {
                     val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
@@ -126,6 +141,42 @@ object GestureStore {
         }
     }
 
+    private fun rasterize(normPoints: List<GesturePoint>): FloatArray {
+        val grid = FloatArray(GRID_SIZE * GRID_SIZE)
+        for (p in normPoints) {
+            val gx = ((p.x + 0.5f) * (GRID_SIZE - 1)).toInt().coerceIn(0, GRID_SIZE - 1)
+            val gy = ((p.y + 0.5f) * (GRID_SIZE - 1)).toInt().coerceIn(0, GRID_SIZE - 1)
+            for (dy in -1..1) {
+                for (dx in -1..1) {
+                    val nx = gx + dx
+                    val ny = gy + dy
+                    if (nx in 0 until GRID_SIZE && ny in 0 until GRID_SIZE) {
+                        val weight = when {
+                            dx == 0 && dy == 0 -> 1.0f
+                            dx == 0 || dy == 0 -> 0.5f
+                            else -> 0.25f
+                        }
+                        grid[ny * GRID_SIZE + nx] = max(grid[ny * GRID_SIZE + nx], weight)
+                    }
+                }
+            }
+        }
+        return grid
+    }
+
+    private fun cosineSimilarity(a: FloatArray, b: FloatArray): Float {
+        var dot = 0f
+        var normA = 0f
+        var normB = 0f
+        for (i in a.indices) {
+            dot += a[i] * b[i]
+            normA += a[i] * a[i]
+            normB += b[i] * b[i]
+        }
+        val denom = sqrt(normA) * sqrt(normB)
+        return if (denom <= 1e-6f) 0f else dot / denom
+    }
+
     private fun save(list: List<CustomGesture>) {
         _gestures.value = list
         val arr = JSONArray()
@@ -136,6 +187,8 @@ object GestureStore {
                 put("actionType", g.actionType.name)
                 put("targetPackage", g.targetPackage)
                 put("targetAppName", g.targetAppName)
+                put("targetAutomationId", g.targetAutomationId)
+                put("targetAutomationName", g.targetAutomationName)
                 val pts = JSONArray()
                 g.points.forEach { p ->
                     pts.put(JSONObject().put("x", p.x.toDouble()).put("y", p.y.toDouble()))
@@ -166,6 +219,8 @@ object GestureStore {
                     actionType = type,
                     targetPackage = obj.optString("targetPackage", ""),
                     targetAppName = obj.optString("targetAppName", ""),
+                    targetAutomationId = obj.optString("targetAutomationId", ""),
+                    targetAutomationName = obj.optString("targetAutomationName", ""),
                     points = pts
                 )
             }
@@ -226,16 +281,17 @@ object GestureStore {
             )
         ),
         CustomGesture(
-            name = "M (Music)",
-            actionType = CustomGestureActionType.PLAY_PAUSE_MUSIC,
+            name = "5G (Toggle 4G/5G)",
+            actionType = CustomGestureActionType.TOGGLE_4G_5G,
             points = normalize(
                 resample(
                     listOf(
-                        GesturePoint(0f, 1f),
-                        GesturePoint(0.25f, 0f),
-                        GesturePoint(0.5f, 0.65f),
-                        GesturePoint(0.75f, 0f),
-                        GesturePoint(1f, 1f)
+                        GesturePoint(1f, 0f),
+                        GesturePoint(0f, 0f),
+                        GesturePoint(0f, 0.5f),
+                        GesturePoint(1f, 0.5f),
+                        GesturePoint(1f, 1f),
+                        GesturePoint(0f, 1f)
                     ),
                     RESAMPLE_N
                 )
@@ -295,15 +351,5 @@ object GestureStore {
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
         return points.map { GesturePoint((it.x - cx) / scale, (it.y - cy) / scale) }
-    }
-
-    private fun pathDistance(a: List<GesturePoint>, b: List<GesturePoint>): Float {
-        val count = minOf(a.size, b.size)
-        if (count == 0) return Float.MAX_VALUE
-        var sum = 0f
-        for (i in 0 until count) {
-            sum += hypot(a[i].x - b[i].x, a[i].y - b[i].y)
-        }
-        return sum / count
     }
 }

@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.util.CustomGesture
 import com.example.dynamicisland.util.CustomGestureActionType
@@ -170,10 +171,10 @@ fun GestureManagerScreen() {
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
-                            val desc = if (gesture.actionType == CustomGestureActionType.OPEN_APP) {
-                                "Opens ${gesture.targetAppName.ifBlank { gesture.targetPackage }}"
-                            } else {
-                                gesture.actionType.label
+                            val desc = when (gesture.actionType) {
+                                CustomGestureActionType.OPEN_APP -> "Opens ${gesture.targetAppName.ifBlank { gesture.targetPackage }}"
+                                CustomGestureActionType.RUN_AUTOMATION -> "Runs ${gesture.targetAutomationName.ifBlank { "Automation" }}"
+                                else -> gesture.actionType.label
                             }
                             Text(
                                 text = desc,
@@ -256,6 +257,9 @@ private fun GestureEditorDialog(
     var actionType by remember { mutableStateOf(initial?.actionType ?: CustomGestureActionType.TOGGLE_TORCH) }
     var selectedPkg by remember { mutableStateOf(initial?.targetPackage ?: "") }
     var selectedAppName by remember { mutableStateOf(initial?.targetAppName ?: "") }
+    var selectedAutoId by remember { mutableStateOf(initial?.targetAutomationId ?: "") }
+    var selectedAutoName by remember { mutableStateOf(initial?.targetAutomationName ?: "") }
+    val automations by AutomationStore.automations.collectAsState()
     var appSearch by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf<List<AppPickerItem>>(emptyList()) }
 
@@ -482,12 +486,47 @@ private fun GestureEditorDialog(
                             }
                         }
                     }
+                } else if (actionType == CustomGestureActionType.RUN_AUTOMATION) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        items(automations, key = { it.id }) { auto ->
+                            val isSel = selectedAutoId == auto.id
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSel) Color(0xFF0A84FF).copy(alpha = 0.22f) else Color(0xFF1E1E22))
+                                    .clickable {
+                                        selectedAutoId = auto.id
+                                        selectedAutoName = auto.name
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(auto.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(auto.description.ifBlank { "${auto.steps.size} step(s)" }, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                }
+                                if (isSel) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = Color(0xFF34C759), modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
 
                 val hasValidShape = (keepExistingPoints && initial != null) || strokes.flatten().size >= 4
-                val hasValidTarget = actionType != CustomGestureActionType.OPEN_APP || selectedPkg.isNotBlank()
+                val hasValidTarget = when (actionType) {
+                    CustomGestureActionType.OPEN_APP -> selectedPkg.isNotBlank()
+                    CustomGestureActionType.RUN_AUTOMATION -> selectedAutoId.isNotBlank()
+                    else -> true
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -511,11 +550,17 @@ private fun GestureEditorDialog(
                                 CustomGesture(
                                     id = initial?.id ?: java.util.UUID.randomUUID().toString(),
                                     name = name.ifBlank {
-                                        if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else actionType.label
+                                        when (actionType) {
+                                            CustomGestureActionType.OPEN_APP -> selectedAppName
+                                            CustomGestureActionType.RUN_AUTOMATION -> selectedAutoName
+                                            else -> actionType.label
+                                        }
                                     },
                                     actionType = actionType,
                                     targetPackage = if (actionType == CustomGestureActionType.OPEN_APP) selectedPkg else "",
                                     targetAppName = if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else "",
+                                    targetAutomationId = if (actionType == CustomGestureActionType.RUN_AUTOMATION) selectedAutoId else "",
+                                    targetAutomationName = if (actionType == CustomGestureActionType.RUN_AUTOMATION) selectedAutoName else "",
                                     points = pts
                                 )
                             )

@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.Rating
 import android.media.session.MediaController
@@ -18,6 +19,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.KeyEvent
 import androidx.core.content.res.ResourcesCompat
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.model.CallActivity
@@ -116,10 +118,20 @@ class DynamicNotificationListener : NotificationListenerService() {
             }
         }
         IslandRepository.onMediaNext = {
-            activeController?.transportControls?.skipToNext()
+            val ctrl = activeController
+            if (ctrl != null) {
+                ctrl.transportControls.skipToNext()
+            } else {
+                dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+            }
         }
         IslandRepository.onMediaPrevious = {
-            activeController?.transportControls?.skipToPrevious()
+            val ctrl = activeController
+            if (ctrl != null) {
+                ctrl.transportControls.skipToPrevious()
+            } else {
+                dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            }
         }
         IslandRepository.onMediaSeekTo = { posMs ->
             activeController?.transportControls?.seekTo(posMs)
@@ -139,6 +151,15 @@ class DynamicNotificationListener : NotificationListenerService() {
                 }
             } catch (_: Exception) {
             }
+        }
+    }
+
+    private fun dispatchMediaKey(keyCode: Int) {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        } catch (_: Exception) {
         }
     }
 

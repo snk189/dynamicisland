@@ -212,6 +212,12 @@ fun DynamicIslandOverlay() {
         animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightB"
     )
+    val musicLightC by glowTransition.animateColor(
+        initialValue = Color(0xFF34C759),
+        targetValue = Color(0xFFFF9F0A),
+        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "musicLightC"
+    )
     val callGreenPulse by glowTransition.animateColor(
         initialValue = Color(0xFF34C759),
         targetValue = Color(0xFF00E676),
@@ -231,7 +237,7 @@ fun DynamicIslandOverlay() {
 
     val borderBrush = when {
         primaryTab == ActiveIslandTab.MUSIC -> Brush.linearGradient(
-            listOf(musicLightA, musicLightB)
+            listOf(musicLightA, musicLightB, musicLightC)
         )
         primaryTab == ActiveIslandTab.CALL -> Brush.linearGradient(
             listOf(callGreenPulse, Color(0xFF30D158))
@@ -256,6 +262,40 @@ fun DynamicIslandOverlay() {
             .padding(
                 horizontal = if (mode == IslandDisplayMode.IDLE_PILL) 14.dp else 4.dp,
                 vertical = if (mode == IslandDisplayMode.IDLE_PILL) 6.dp else 0.dp
+            )
+            .then(
+                if (mode == IslandDisplayMode.COMPACT) {
+                    Modifier.pointerInput(primaryTab, mode) {
+                        var totalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDrag = 0f },
+                            onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                            onDragEnd = {
+                                if (primaryTab == ActiveIslandTab.MUSIC) {
+                                    if (totalDrag < -45f) {
+                                        if (settings.hapticFeedback) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        IslandRepository.onMediaNext?.invoke()
+                                    } else if (totalDrag > 45f) {
+                                        if (settings.hapticFeedback) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        IslandRepository.onMediaPrevious?.invoke()
+                                    }
+                                } else {
+                                    if (totalDrag > 60f) {
+                                        IslandRepository.cycleActiveTab(1)
+                                    } else if (totalDrag < -60f) {
+                                        IslandRepository.dismissCurrentActivity()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
             )
             .pointerInput(mode, uiState.isExpanded, canEnlarge, settings.doubleTapAction, settings.longPressAction) {
                 detectTapGestures(
@@ -300,43 +340,9 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (primaryTab == ActiveIslandTab.MUSIC || primaryTab == ActiveIslandTab.CALL || settings.themeStyle == IslandThemeStyle.NEON_EDGE) 1.75.dp else 1.dp,
+                    width = if (primaryTab == ActiveIslandTab.MUSIC || primaryTab == ActiveIslandTab.CALL || settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.25.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
-                )
-                .then(
-                    if (mode == IslandDisplayMode.COMPACT) {
-                        Modifier.pointerInput(primaryTab, mode) {
-                            var totalDrag = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { totalDrag = 0f },
-                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
-                                onDragEnd = {
-                                    if (primaryTab == ActiveIslandTab.MUSIC) {
-                                        if (totalDrag < -60f) {
-                                            if (settings.hapticFeedback) {
-                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            }
-                                            IslandRepository.onMediaNext?.invoke()
-                                        } else if (totalDrag > 60f) {
-                                            if (settings.hapticFeedback) {
-                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            }
-                                            IslandRepository.onMediaPrevious?.invoke()
-                                        }
-                                    } else {
-                                        if (totalDrag > 70f) {
-                                            IslandRepository.cycleActiveTab(1)
-                                        } else if (totalDrag < -70f) {
-                                            IslandRepository.dismissCurrentActivity()
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
                 )
                 .pointerInput(uiState.isExpanded, settings.doubleTapAction, settings.longPressAction) {
                     detectTapGestures(
