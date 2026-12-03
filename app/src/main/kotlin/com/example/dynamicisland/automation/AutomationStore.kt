@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.media.AudioManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
@@ -28,6 +29,9 @@ enum class AutomationAction(val label: String) {
     TYPE_TEXT("Type Text"),
     SCROLL_TO_TEXT("Scroll to Text"),
     TOGGLE_4G_5G("Toggle 4G / 5G"),
+    RINGER_SILENT("Mute (Silent)"),
+    RINGER_VIBRATE("Vibrate Mode"),
+    RINGER_NORMAL("Ring (Unmute)"),
     BACK("Press Back"),
     HOME("Go Home"),
     WAIT("Wait")
@@ -69,6 +73,10 @@ object AutomationStore {
 
     fun addAutomation(automation: PhoneAutomation) {
         save(_automations.value + automation)
+    }
+
+    fun updateAutomation(automation: PhoneAutomation) {
+        save(_automations.value.map { if (it.id == automation.id) automation else it })
     }
 
     fun removeAutomation(id: String) {
@@ -152,9 +160,20 @@ object AutomationStore {
             AutomationAction.TOGGLE_4G_5G -> {
                 executeToggle4g5g(service)
             }
+            AutomationAction.RINGER_SILENT -> setRinger(service, AudioManager.RINGER_MODE_SILENT)
+            AutomationAction.RINGER_VIBRATE -> setRinger(service, AudioManager.RINGER_MODE_VIBRATE)
+            AutomationAction.RINGER_NORMAL -> setRinger(service, AudioManager.RINGER_MODE_NORMAL)
             AutomationAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             AutomationAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             AutomationAction.WAIT -> Unit
+        }
+    }
+
+    private fun setRinger(context: Context, mode: Int) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.ringerMode = mode
+        } catch (_: Exception) {
         }
     }
 

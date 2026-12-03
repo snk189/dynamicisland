@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,12 +55,14 @@ import com.example.dynamicisland.automation.AutomationAction
 import com.example.dynamicisland.automation.AutomationStep
 import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.automation.PhoneAutomation
+import java.util.UUID
 
 @Composable
 fun AutomationScreen() {
     val context = LocalContext.current
     val automations by AutomationStore.automations.collectAsState()
-    var showCreate by remember { mutableStateOf(false) }
+    var isCreating by remember { mutableStateOf(false) }
+    var editingAutomation by remember { mutableStateOf<PhoneAutomation?>(null) }
 
     Column(
         modifier = Modifier
@@ -81,7 +84,10 @@ fun AutomationScreen() {
         Spacer(Modifier.height(12.dp))
 
         Button(
-            onClick = { showCreate = true },
+            onClick = {
+                editingAutomation = null
+                isCreating = true
+            },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -111,9 +117,9 @@ fun AutomationScreen() {
                             imageVector = Icons.Rounded.Bolt,
                             contentDescription = null,
                             tint = Color(0xFFFF9F0A),
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = auto.name,
@@ -130,6 +136,12 @@ fun AutomationScreen() {
                         IconButton(onClick = { AutomationStore.runAutomation(context, auto) }) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Run", tint = Color(0xFF34C759))
                         }
+                        IconButton(onClick = {
+                            editingAutomation = auto
+                            isCreating = false
+                        }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = Color.White.copy(alpha = 0.8f))
+                        }
                         IconButton(onClick = { AutomationStore.removeAutomation(auto.id) }) {
                             Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Color(0xFFFF3B30))
                         }
@@ -139,12 +151,21 @@ fun AutomationScreen() {
         }
     }
 
-    if (showCreate) {
-        CreateAutomationDialog(
-            onDismiss = { showCreate = false },
+    if (isCreating || editingAutomation != null) {
+        AutomationEditorDialog(
+            initial = editingAutomation,
+            onDismiss = {
+                isCreating = false
+                editingAutomation = null
+            },
             onSave = { auto ->
-                AutomationStore.addAutomation(auto)
-                showCreate = false
+                if (editingAutomation != null) {
+                    AutomationStore.updateAutomation(auto)
+                } else {
+                    AutomationStore.addAutomation(auto)
+                }
+                isCreating = false
+                editingAutomation = null
             }
         )
     }
@@ -152,15 +173,20 @@ fun AutomationScreen() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreateAutomationDialog(
+private fun AutomationEditorDialog(
+    initial: PhoneAutomation?,
     onDismiss: () -> Unit,
     onSave: (PhoneAutomation) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
     var selectedAction by remember { mutableStateOf(AutomationAction.OPEN_APP) }
     var searchText by remember { mutableStateOf("") }
     var typeText by remember { mutableStateOf("") }
-    val steps = remember { mutableStateListOf<AutomationStep>() }
+    val steps = remember {
+        mutableStateListOf<AutomationStep>().apply {
+            if (initial != null) addAll(initial.steps)
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -171,7 +197,7 @@ private fun CreateAutomationDialog(
             color = Color(0xFF141416),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.85f)
+                .fillMaxHeight(0.88f)
         ) {
             Column(
                 modifier = Modifier
@@ -184,7 +210,12 @@ private fun CreateAutomationDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("New Automation", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (initial != null) "Edit Automation" else "New Automation",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                     }
@@ -261,11 +292,24 @@ private fun CreateAutomationDialog(
                 ) {
                     items(steps.indices.toList()) { idx ->
                         val s = steps[idx]
-                        Text(
-                            text = "${idx + 1}. ${s.action.label} ${s.searchText}".trim(),
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.sp
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${idx + 1}. ${s.action.label} ${s.searchText}".trim(),
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { steps.removeAt(idx) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Remove step", tint = Color(0xFFFF3B30), modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
                 }
 
@@ -274,6 +318,7 @@ private fun CreateAutomationDialog(
                     onClick = {
                         onSave(
                             PhoneAutomation(
+                                id = initial?.id ?: UUID.randomUUID().toString(),
                                 name = name.ifBlank { "Custom Automation" },
                                 description = "${steps.size} step(s)",
                                 steps = steps.toList()
@@ -283,7 +328,7 @@ private fun CreateAutomationDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Save Automation")
+                    Text(if (initial != null) "Update Automation" else "Save Automation")
                 }
             }
         }

@@ -27,8 +27,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -84,12 +87,19 @@ import com.example.dynamicisland.util.GesturePoint
 import com.example.dynamicisland.util.GestureStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 private data class AppPickerItem(
     val packageName: String,
     val label: String,
     val icon: Bitmap?
 )
+
+private enum class PickerMode {
+    NONE,
+    APP,
+    AUTOMATION
+}
 
 @Composable
 fun GestureManagerScreen() {
@@ -259,9 +269,11 @@ private fun GestureEditorDialog(
     var selectedAppName by remember { mutableStateOf(initial?.targetAppName ?: "") }
     var selectedAutoId by remember { mutableStateOf(initial?.targetAutomationId ?: "") }
     var selectedAutoName by remember { mutableStateOf(initial?.targetAutomationName ?: "") }
-    val automations by AutomationStore.automations.collectAsState()
+    var pickerMode by remember { mutableStateOf(PickerMode.NONE) }
+
     var appSearch by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf<List<AppPickerItem>>(emptyList()) }
+    val automations by AutomationStore.automations.collectAsState()
 
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -275,7 +287,7 @@ private fun GestureEditorDialog(
                 .map { info ->
                     val label = pm.getApplicationLabel(info).toString()
                     val icon = try {
-                        drawableToBitmap(pm.getApplicationIcon(info), 72)
+                        drawableToBitmap(pm.getApplicationIcon(info), 84)
                     } catch (_: Exception) {
                         null
                     }
@@ -293,127 +305,22 @@ private fun GestureEditorDialog(
             shape = RoundedCornerShape(26.dp),
             color = Color(0xFF141416),
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f)
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.9f)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (initial != null) "Edit Gesture" else "Create Custom Gesture",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
-                    }
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Gesture Name (e.g. W for WhatsApp)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (keepExistingPoints) "Current shape (draw to replace):" else "Draw gesture below:",
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
-                    TextButton(onClick = {
-                        strokes.clear()
-                        keepExistingPoints = false
-                    }) {
-                        Text("Clear", fontSize = 12.sp)
-                    }
-                }
-
-                Box(
+            if (pickerMode == PickerMode.APP) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.Black)
-                        .border(1.dp, Color(0xFF0A84FF).copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    keepExistingPoints = false
-                                    currentStroke = listOf(it)
-                                },
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    currentStroke = currentStroke + change.position
-                                },
-                                onDragEnd = {
-                                    if (currentStroke.isNotEmpty()) strokes.add(currentStroke)
-                                    currentStroke = emptyList()
-                                }
-                            )
-                        }
+                        .fillMaxSize()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        if (keepExistingPoints && initial != null && initial.points.size >= 2) {
-                            val pad = 28f
-                            val w = size.width - pad * 2
-                            val h = size.height - pad * 2
-                            val path = Path()
-                            initial.points.forEachIndexed { idx, p ->
-                                val x = pad + (p.x + 0.5f) * w
-                                val y = pad + (p.y + 0.5f) * h
-                                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                            }
-                            drawPath(
-                                path,
-                                color = Color(0xFF64D2FF).copy(alpha = 0.75f),
-                                style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                            )
-                        } else {
-                            (strokes + listOf(currentStroke)).forEach { pts ->
-                                if (pts.size >= 2) {
-                                    val path = Path().apply {
-                                        moveTo(pts.first().x, pts.first().y)
-                                        for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                                    }
-                                    drawPath(
-                                        path,
-                                        color = Color(0xFF64D2FF),
-                                        style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                    )
-                                }
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { pickerMode = PickerMode.NONE }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
                         }
+                        Text("Choose App", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
-                }
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CustomGestureActionType.entries.forEach { t ->
-                        FilterChip(
-                            selected = actionType == t,
-                            onClick = { actionType = t },
-                            label = { Text(t.label, fontSize = 11.sp) }
-                        )
-                    }
-                }
-
-                if (actionType == CustomGestureActionType.OPEN_APP) {
                     OutlinedTextField(
                         value = appSearch,
                         onValueChange = { appSearch = it },
@@ -429,7 +336,7 @@ private fun GestureEditorDialog(
                             it.packageName.contains(appSearch, ignoreCase = true)
                     }
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -440,30 +347,31 @@ private fun GestureEditorDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSel) Color(0xFF0A84FF).copy(alpha = 0.22f) else Color(0xFF1E1E22))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSel) Color(0xFF0A84FF).copy(alpha = 0.24f) else Color(0xFF1E1E22))
                                     .clickable {
                                         selectedPkg = app.packageName
                                         selectedAppName = app.label
+                                        pickerMode = PickerMode.NONE
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 if (app.icon != null) {
                                     Image(
                                         bitmap = app.icon.asImageBitmap(),
                                         contentDescription = null,
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(12.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = app.label,
                                         color = Color.White,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -476,19 +384,27 @@ private fun GestureEditorDialog(
                                     )
                                 }
                                 if (isSel) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "Selected",
-                                        tint = Color(0xFF34C759),
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = Color(0xFF34C759))
                                 }
                             }
                         }
                     }
-                } else if (actionType == CustomGestureActionType.RUN_AUTOMATION) {
+                }
+            } else if (pickerMode == PickerMode.AUTOMATION) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { pickerMode = PickerMode.NONE }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        }
+                        Text("Choose Automation", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -499,76 +415,216 @@ private fun GestureEditorDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSel) Color(0xFF0A84FF).copy(alpha = 0.22f) else Color(0xFF1E1E22))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSel) Color(0xFF0A84FF).copy(alpha = 0.24f) else Color(0xFF1E1E22))
                                     .clickable {
                                         selectedAutoId = auto.id
                                         selectedAutoName = auto.name
+                                        pickerMode = PickerMode.NONE
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(auto.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text(auto.description.ifBlank { "${auto.steps.size} step(s)" }, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                    Text(auto.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(auto.description.ifBlank { "${auto.steps.size} step(s)" }, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                                 }
                                 if (isSel) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = Color(0xFF34C759), modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = Color(0xFF34C759))
                                 }
                             }
                         }
                     }
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
-
-                val hasValidShape = (keepExistingPoints && initial != null) || strokes.flatten().size >= 4
-                val hasValidTarget = when (actionType) {
-                    CustomGestureActionType.OPEN_APP -> selectedPkg.isNotBlank()
-                    CustomGestureActionType.RUN_AUTOMATION -> selectedAutoId.isNotBlank()
-                    else -> true
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Cancel")
+                        Text(
+                            text = if (initial != null) "Edit Gesture" else "Create Custom Gesture",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                        }
                     }
-                    Button(
-                        enabled = hasValidShape && hasValidTarget,
-                        onClick = {
-                            val pts = if (keepExistingPoints && initial != null) {
-                                initial.points
-                            } else {
-                                strokes.flatten().map { GesturePoint(it.x, it.y) }
-                            }
-                            onSave(
-                                CustomGesture(
-                                    id = initial?.id ?: java.util.UUID.randomUUID().toString(),
-                                    name = name.ifBlank {
-                                        when (actionType) {
-                                            CustomGestureActionType.OPEN_APP -> selectedAppName
-                                            CustomGestureActionType.RUN_AUTOMATION -> selectedAutoName
-                                            else -> actionType.label
-                                        }
-                                    },
-                                    actionType = actionType,
-                                    targetPackage = if (actionType == CustomGestureActionType.OPEN_APP) selectedPkg else "",
-                                    targetAppName = if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else "",
-                                    targetAutomationId = if (actionType == CustomGestureActionType.RUN_AUTOMATION) selectedAutoId else "",
-                                    targetAutomationName = if (actionType == CustomGestureActionType.RUN_AUTOMATION) selectedAutoName else "",
-                                    points = pts
-                                )
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
-                        modifier = Modifier.weight(1f)
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Gesture Name (e.g. I for Instagram)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(if (initial != null) "Update" else "Save")
+                        Text(
+                            text = if (keepExistingPoints) "Current shape (draw to replace):" else "Draw gesture below:",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                        TextButton(onClick = {
+                            strokes.clear()
+                            keepExistingPoints = false
+                        }) {
+                            Text("Clear", fontSize = 12.sp)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black)
+                            .border(1.dp, Color(0xFF0A84FF).copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        keepExistingPoints = false
+                                        currentStroke = listOf(it)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        currentStroke = currentStroke + change.position
+                                    },
+                                    onDragEnd = {
+                                        if (currentStroke.isNotEmpty()) strokes.add(currentStroke)
+                                        currentStroke = emptyList()
+                                    }
+                                )
+                            }
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            if (keepExistingPoints && initial != null && initial.points.size >= 2) {
+                                val pad = 28f
+                                val w = size.width - pad * 2
+                                val h = size.height - pad * 2
+                                val path = Path()
+                                initial.points.forEachIndexed { idx, p ->
+                                    val x = pad + (p.x + 0.5f) * w
+                                    val y = pad + (p.y + 0.5f) * h
+                                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                }
+                                drawPath(
+                                    path,
+                                    color = Color(0xFF64D2FF).copy(alpha = 0.75f),
+                                    style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                )
+                            } else {
+                                (strokes + listOf(currentStroke)).forEach { pts ->
+                                    if (pts.size >= 2) {
+                                        val path = Path().apply {
+                                            moveTo(pts.first().x, pts.first().y)
+                                            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                                        }
+                                        drawPath(
+                                            path,
+                                            color = Color(0xFF64D2FF),
+                                            style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CustomGestureActionType.entries.forEach { t ->
+                            FilterChip(
+                                selected = actionType == t,
+                                onClick = {
+                                    actionType = t
+                                    if (t == CustomGestureActionType.OPEN_APP) pickerMode = PickerMode.APP
+                                    if (t == CustomGestureActionType.RUN_AUTOMATION) pickerMode = PickerMode.AUTOMATION
+                                },
+                                label = { Text(t.label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    if (actionType == CustomGestureActionType.OPEN_APP) {
+                        OutlinedButton(
+                            onClick = { pickerMode = PickerMode.APP },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (selectedAppName.isNotBlank()) "App: $selectedAppName (Tap to change)" else "Choose App...")
+                        }
+                    } else if (actionType == CustomGestureActionType.RUN_AUTOMATION) {
+                        OutlinedButton(
+                            onClick = { pickerMode = PickerMode.AUTOMATION },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (selectedAutoName.isNotBlank()) "Automation: $selectedAutoName (Tap to change)" else "Choose Automation...")
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    val hasValidShape = (keepExistingPoints && initial != null) || strokes.flatten().size >= 4
+                    val hasValidTarget = when (actionType) {
+                        CustomGestureActionType.OPEN_APP -> selectedPkg.isNotBlank()
+                        CustomGestureActionType.RUN_AUTOMATION -> selectedAutoId.isNotBlank()
+                        else -> true
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            enabled = hasValidShape && hasValidTarget,
+                            onClick = {
+                                val pts = if (keepExistingPoints && initial != null) {
+                                    initial.points
+                                } else {
+                                    strokes.flatten().map { GesturePoint(it.x, it.y) }
+                                }
+                                onSave(
+                                    CustomGesture(
+                                        id = initial?.id ?: UUID.randomUUID().toString(),
+                                        name = name.ifBlank {
+                                            when (actionType) {
+                                                CustomGestureActionType.OPEN_APP -> selectedAppName
+                                                CustomGestureActionType.RUN_AUTOMATION -> selectedAutoName
+                                                else -> actionType.label
+                                            }
+                                        },
+                                        actionType = actionType,
+                                        targetPackage = if (actionType == CustomGestureActionType.OPEN_APP) selectedPkg else "",
+                                        targetAppName = if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else "",
+                                        targetAutomationId = if (actionType == CustomGestureActionType.RUN_AUTOMATION) selectedAutoId else "",
+                                        targetAutomationName = if (actionType == CustomGestureActionType.RUN_AUTOMATION) selectedAutoName else "",
+                                        points = pts
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (initial != null) "Update" else "Save")
+                        }
                     }
                 }
             }

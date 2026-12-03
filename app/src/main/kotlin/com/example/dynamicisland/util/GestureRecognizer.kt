@@ -3,7 +3,9 @@ package com.example.dynamicisland.util
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.media.AudioManager
 import android.provider.MediaStore
+import android.widget.Toast
 import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.data.IslandRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,9 @@ enum class CustomGestureActionType(val label: String) {
     OPEN_APP("Open App"),
     RUN_AUTOMATION("Run Automation"),
     TOGGLE_4G_5G("Toggle 4G / 5G"),
+    RINGER_SILENT("Mute (Silent)"),
+    RINGER_VIBRATE("Vibrate Mode"),
+    RINGER_NORMAL("Ring (Unmute)"),
     PLAY_PAUSE_MUSIC("Play / Pause Music"),
     TOGGLE_DND("Toggle DND"),
     OPEN_CAMERA("Open Camera"),
@@ -112,6 +117,9 @@ object GestureStore {
             CustomGestureActionType.TOGGLE_DND -> IslandRepository.toggleDnd(context)
             CustomGestureActionType.START_1M_TIMER -> IslandRepository.startQuickTimer(60, "Quick Timer")
             CustomGestureActionType.TOGGLE_4G_5G -> AutomationStore.runToggle4g5g(context)
+            CustomGestureActionType.RINGER_SILENT -> setRingerMode(context, AudioManager.RINGER_MODE_SILENT, "Phone Muted (Silent)")
+            CustomGestureActionType.RINGER_VIBRATE -> setRingerMode(context, AudioManager.RINGER_MODE_VIBRATE, "Vibrate Mode On")
+            CustomGestureActionType.RINGER_NORMAL -> setRingerMode(context, AudioManager.RINGER_MODE_NORMAL, "Ring Mode On")
             CustomGestureActionType.RUN_AUTOMATION -> {
                 if (gesture.targetAutomationId.isNotBlank()) {
                     AutomationStore.runById(context, gesture.targetAutomationId)
@@ -131,13 +139,26 @@ object GestureStore {
                     try {
                         val launch = context.packageManager.getLaunchIntentForPackage(gesture.targetPackage)
                         if (launch != null) {
-                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                             context.startActivity(launch)
+                        } else {
+                            Toast.makeText(context, "App not found: ${gesture.targetPackage}", Toast.LENGTH_SHORT).show()
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Could not open app: ${e.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
+        }
+    }
+
+    private fun setRingerMode(context: Context, mode: Int, msg: String) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.ringerMode = mode
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            IslandRepository.toggleDnd(context)
         }
     }
 
