@@ -125,18 +125,25 @@ fun DynamicIslandOverlay() {
 
     val mode = when {
         uiState.isExpanded && canEnlarge -> IslandDisplayMode.EXPANDED
-        primaryTab != null -> IslandDisplayMode.COMPACT
+        primaryTab != null && !uiState.isCollapsedToPunchHole -> IslandDisplayMode.COMPACT
         settings.alwaysShowIdlePill -> IslandDisplayMode.IDLE_PILL
         else -> IslandDisplayMode.HIDDEN
     }
 
     if (mode == IslandDisplayMode.HIDDEN) return
 
-    // Auto-collapse expanded island after timeout (except incoming calls)
-    LaunchedEffect(uiState.isExpanded, primaryTab, settings.autoCollapseSeconds) {
-        if (uiState.isExpanded && !(primaryTab == ActiveIslandTab.CALL && uiState.call?.isIncoming == true)) {
+    // Auto-collapse expanded -> compact -> small punch-hole after timeout
+    LaunchedEffect(uiState.isExpanded, uiState.isCollapsedToPunchHole, primaryTab, settings.autoCollapseSeconds) {
+        val isIncomingCall = primaryTab == ActiveIslandTab.CALL && uiState.call?.isIncoming == true
+        if (isIncomingCall) return@LaunchedEffect
+
+        if (uiState.isExpanded) {
             delay(settings.autoCollapseSeconds * 1000L)
             IslandRepository.setExpanded(false)
+            IslandRepository.setCollapsedToPunchHole(true)
+        } else if (mode == IslandDisplayMode.COMPACT) {
+            delay(settings.autoCollapseSeconds * 1000L)
+            IslandRepository.setCollapsedToPunchHole(true)
         }
     }
 
@@ -208,13 +215,18 @@ fun DynamicIslandOverlay() {
                 horizontal = if (mode == IslandDisplayMode.IDLE_PILL) 14.dp else 4.dp,
                 vertical = if (mode == IslandDisplayMode.IDLE_PILL) 6.dp else 0.dp
             )
-            .pointerInput(uiState.isExpanded, canEnlarge, settings.doubleTapAction, settings.longPressAction) {
+            .pointerInput(mode, uiState.isExpanded, canEnlarge, settings.doubleTapAction, settings.longPressAction) {
                 detectTapGestures(
                     onTap = {
                         if (settings.hapticFeedback) {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
-                        if (canEnlarge) {
+                        if (mode == IslandDisplayMode.IDLE_PILL) {
+                            IslandRepository.setCollapsedToPunchHole(false)
+                            if (canEnlarge) {
+                                IslandRepository.setExpanded(true)
+                            }
+                        } else if (canEnlarge) {
                             IslandRepository.setExpanded(!uiState.isExpanded)
                         }
                     },

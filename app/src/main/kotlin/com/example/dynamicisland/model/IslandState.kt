@@ -146,7 +146,8 @@ data class IslandUiState(
     val isCallMuted: Boolean = false,
     val isCallSpeaker: Boolean = false,
     val isDndOn: Boolean = false,
-    val isHiddenForForegroundApp: Boolean = false
+    val isHiddenForForegroundApp: Boolean = false,
+    val isCollapsedToPunchHole: Boolean = false
 ) {
     fun primaryTab(settings: IslandSettings): ActiveIslandTab? {
         if (selectedTab != null && isTabActive(selectedTab, settings)) return selectedTab

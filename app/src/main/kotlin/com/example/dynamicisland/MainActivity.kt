@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.service.DynamicAccessibilityService
 import com.example.dynamicisland.service.DynamicIslandOverlayService
 import com.example.dynamicisland.ui.apps.AppMuteScreen
 import com.example.dynamicisland.ui.main.HomeDashboardScreen
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var hasNotifAccess by mutableStateOf(false)
     private var hasPostNotifPerm by mutableStateOf(true)
     private var hasUsageAccess by mutableStateOf(false)
+    private var hasAccessibility by mutableStateOf(false)
 
     private val postNotifLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -71,10 +73,12 @@ class MainActivity : ComponentActivity() {
                     hasNotifAccess = hasNotifAccess,
                     hasPostNotifPerm = hasPostNotifPerm,
                     hasUsageAccess = hasUsageAccess,
+                    hasAccessibility = hasAccessibility,
                     onRequestOverlay = { openOverlayPermission() },
                     onRequestNotifAccess = { openNotificationListenerSettings() },
                     onRequestPostNotif = { requestPostNotification() },
                     onRequestUsageAccess = { openUsageAccessSettings() },
+                    onRequestAccessibility = { openAccessibilitySettings() },
                     onToggleService = { enabled -> handleToggleService(enabled) }
                 )
             }
@@ -105,6 +109,11 @@ class MainActivity : ComponentActivity() {
             true
         }
         hasUsageAccess = checkUsageStatsPermission()
+        hasAccessibility = DynamicAccessibilityService.isRunning
+    }
+
+    private fun openAccessibilitySettings() {
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
     @Suppress("DEPRECATION")
@@ -165,10 +174,12 @@ private fun DynamicIslandMainScaffold(
     hasNotifAccess: Boolean,
     hasPostNotifPerm: Boolean,
     hasUsageAccess: Boolean,
+    hasAccessibility: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotifAccess: () -> Unit,
     onRequestPostNotif: () -> Unit,
     onRequestUsageAccess: () -> Unit,
+    onRequestAccessibility: () -> Unit,
     onToggleService: (Boolean) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -209,10 +220,12 @@ private fun DynamicIslandMainScaffold(
                     hasNotifAccess = hasNotifAccess,
                     hasPostNotifPerm = hasPostNotifPerm,
                     hasUsageAccess = hasUsageAccess,
+                    hasAccessibility = hasAccessibility,
                     onRequestOverlay = onRequestOverlay,
                     onRequestNotifAccess = onRequestNotifAccess,
                     onRequestPostNotif = onRequestPostNotif,
                     onRequestUsageAccess = onRequestUsageAccess,
+                    onRequestAccessibility = onRequestAccessibility,
                     onToggleService = onToggleService
                 )
                 1 -> AppMuteScreen()

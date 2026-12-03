@@ -143,8 +143,11 @@ class DynamicIslandOverlayService : Service() {
                             lastForegroundPkg = event.packageName
                         }
                     }
-                    val shouldHide = lastForegroundPkg != null && muted.contains(lastForegroundPkg)
-                    IslandRepository.setHiddenForForegroundApp(shouldHide)
+                    val shouldHide = DynamicAccessibilityService.isRunning ||
+                        (lastForegroundPkg != null && muted.contains(lastForegroundPkg))
+                    IslandRepository.setHiddenForForegroundApp(
+                        lastForegroundPkg != null && muted.contains(lastForegroundPkg)
+                    )
                     composeView?.visibility = if (shouldHide) View.GONE else View.VISIBLE
                 } catch (_: Exception) {
                 }

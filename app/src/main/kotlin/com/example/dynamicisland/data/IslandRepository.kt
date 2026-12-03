@@ -197,18 +197,34 @@ object IslandRepository {
     fun updateMusic(music: MusicActivity?) {
         if (music != null && isAppMuted(music.packageName)) return
         pausedMusicJob?.cancel()
-        _uiState.update { it.copy(music = music) }
+        val prevMusic = _uiState.value.music
+        val isNewTrack = prevMusic == null || prevMusic.title != music?.title || prevMusic.isPlaying != music.isPlaying
+        _uiState.update {
+            it.copy(
+                music = music,
+                isCollapsedToPunchHole = if (isNewTrack && music != null) false else it.isCollapsedToPunchHole
+            )
+        }
         if (music != null && !music.isPlaying) {
             pausedMusicJob = scope.launch {
                 delay(10_000L)
                 _uiState.update { state ->
                     if (state.music?.isPlaying == false && !state.isExpanded) {
-                        state.copy(music = null, selectedTab = null)
+                        state.copy(music = null, selectedTab = null, isCollapsedToPunchHole = true)
                     } else {
                         state
                     }
                 }
             }
+        }
+    }
+
+    fun setCollapsedToPunchHole(collapsed: Boolean) {
+        _uiState.update {
+            it.copy(
+                isCollapsedToPunchHole = collapsed,
+                isExpanded = if (collapsed) false else it.isExpanded
+            )
         }
     }
 
@@ -225,11 +241,23 @@ object IslandRepository {
 
     fun updateCall(call: CallActivity?) {
         if (call != null && isAppMuted(call.packageName)) return
-        _uiState.update {
-            it.copy(
-                call = call,
-                selectedTab = if (call != null) ActiveIslandTab.CALL else it.selectedTab,
-                isExpanded = if (call?.isIncoming == true) true else it.isExpanded
+        _uiState.update { state ->
+            if (call == null) {
+                return@update state.copy(call = null, isCallMuted = false, isCallSpeaker = false)
+            }
+            val existing = state.call
+            val preservedStartTime = when {
+                existing != null && existing.key == call.key && existing.isOngoing && call.isOngoing ->
+                    existing.startTimeMs
+                existing != null && existing.key == call.key && existing.isIncoming && call.isIncoming ->
+                    existing.startTimeMs
+                else -> call.startTimeMs
+            }
+            state.copy(
+                call = call.copy(startTimeMs = preservedStartTime),
+                selectedTab = ActiveIslandTab.CALL,
+                isCollapsedToPunchHole = false,
+                isExpanded = if (call.isIncoming) true else state.isExpanded
             )
         }
     }
@@ -239,6 +267,7 @@ object IslandRepository {
         _uiState.update {
             it.copy(
                 notification = notification,
+                isCollapsedToPunchHole = if (notification != null) false else it.isCollapsedToPunchHole,
                 selectedTab = if (notification != null) ActiveIslandTab.NOTIFICATION else it.selectedTab
             )
         }
@@ -405,16 +434,33 @@ object IslandRepository {
     }
 
     fun toggleCallMute(context: Context, call: CallActivity? = null) {
-        val next = !_uiState.value.isCallMuted
-        _uiState.update { it.copy(isCallMuted = next) }
-        try {
-            call?.muteIntent?.send()
-        } catch (_: Exception) {
+        if (call?.muteIntent != null) {
+            try {
+                call.muteIntent.send()
+                _uiState.update { it.copy(isCallMuted = !it.isCallMuted) }
+                return
+            } catch (_: Exception) {
+            }
         }
+        val next = !_uiState.value.isCallMuted
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             am.isMicrophoneMute = next
+            val actual = am.isMicrophoneMute
+            if (actual == next) {
+                _uiState.update { it.copy(isCallMuted = actual) }
+            } else {
+                // OS blocked 3rd-party mic mute during cellular call; open Dialer call screen
+                try {
+                    call?.contentIntent?.send()
+                } catch (_: Exception) {
+                }
+            }
         } catch (_: Exception) {
+            try {
+                call?.contentIntent?.send()
+            } catch (_: Exception) {
+            }
         }
     }
 

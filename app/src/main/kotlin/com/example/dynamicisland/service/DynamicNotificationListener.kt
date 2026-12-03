@@ -292,6 +292,7 @@ class DynamicNotificationListener : NotificationListenerService() {
                 text.lowercase().contains("incoming") ||
                 text.lowercase().contains("ringing")
 
+            val callStartMs = if (notification.`when` > 0L) notification.`when` else System.currentTimeMillis()
             IslandRepository.updateCall(
                 CallActivity(
                     key = sbn.key,
@@ -300,6 +301,7 @@ class DynamicNotificationListener : NotificationListenerService() {
                     callerSubtext = text.ifBlank { if (isIncoming) "Incoming Call" else "Ongoing Call" },
                     isIncoming = isIncoming,
                     isOngoing = !isIncoming,
+                    startTimeMs = callStartMs,
                     avatar = extractAppIcon(pkg),
                     answerIntent = answerAction?.actionIntent,
                     declineIntent = declineAction?.actionIntent,

@@ -75,10 +75,12 @@ fun HomeDashboardScreen(
     hasNotifAccess: Boolean,
     hasPostNotifPerm: Boolean,
     hasUsageAccess: Boolean,
+    hasAccessibility: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotifAccess: () -> Unit,
     onRequestPostNotif: () -> Unit,
     onRequestUsageAccess: () -> Unit,
+    onRequestAccessibility: () -> Unit,
     onToggleService: (Boolean) -> Unit
 ) {
     val settings by IslandRepository.settings.collectAsState()
@@ -191,6 +193,13 @@ fun HomeDashboardScreen(
                     subtitle = "Hides the island when a muted app is open",
                     granted = hasUsageAccess,
                     onGrant = onRequestUsageAccess
+                )
+
+                PermissionRow(
+                    title = "Above Notification Bar (Accessibility)",
+                    subtitle = "Draws over status bar & notification shade",
+                    granted = hasAccessibility,
+                    onGrant = onRequestAccessibility
                 )
             }
         }
