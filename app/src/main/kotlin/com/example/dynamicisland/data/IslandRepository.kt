@@ -101,7 +101,8 @@ object IslandRepository {
             longPressAction = longPress,
             otaServerIp = p.getString("ota_server_ip", "192.168.0.105") ?: "192.168.0.105",
             autoCheckUpdates = p.getBoolean("auto_check_updates", true),
-            mutedPackages = p.getStringSet("muted_packages", emptySet())?.toSet() ?: emptySet()
+            mutedPackages = p.getStringSet("muted_packages", emptySet())?.toSet() ?: emptySet(),
+            allowedNotifPackages = p.getStringSet("allowed_notif_packages", emptySet())?.toSet() ?: emptySet()
         )
 
         if (p.contains("notch_center_x")) {
@@ -143,6 +144,7 @@ object IslandRepository {
             putString("ota_server_ip", updated.otaServerIp)
             putBoolean("auto_check_updates", updated.autoCheckUpdates)
             putStringSet("muted_packages", updated.mutedPackages)
+            putStringSet("allowed_notif_packages", updated.allowedNotifPackages)
             apply()
         }
     }
@@ -165,6 +167,20 @@ object IslandRepository {
 
     fun isAppMuted(packageName: String): Boolean {
         return _settings.value.mutedPackages.contains(packageName)
+    }
+
+    fun isNotifAllowed(packageName: String): Boolean {
+        return _settings.value.allowedNotifPackages.contains(packageName)
+    }
+
+    fun toggleNotifAllowed(packageName: String) {
+        val current = _settings.value.allowedNotifPackages
+        val next = if (current.contains(packageName)) current - packageName else current + packageName
+        updateSettings { it.copy(allowedNotifPackages = next) }
+    }
+
+    fun bumpInteraction() {
+        _uiState.update { it.copy(interactionEpoch = System.currentTimeMillis()) }
     }
 
     fun toggleMuteApp(packageName: String) {

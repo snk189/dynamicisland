@@ -105,13 +105,13 @@ fun AppMuteScreen() {
             .padding(16.dp)
     ) {
         Text(
-            text = "Mute & Hide Apps",
+            text = "Hide Island in Apps",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = Color.White
         )
         Text(
-            text = "Muted apps are completely hidden from Dynamic Island.",
+            text = "Dynamic Island automatically hides whenever any selected app is open.",
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp
         )

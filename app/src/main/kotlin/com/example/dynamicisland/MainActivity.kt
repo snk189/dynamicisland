@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.service.DynamicAccessibilityService
 import com.example.dynamicisland.service.DynamicIslandOverlayService
 import com.example.dynamicisland.ui.apps.AppMuteScreen
+import com.example.dynamicisland.ui.apps.NotifAppsScreen
 import com.example.dynamicisland.ui.gestures.GestureManagerScreen
 import com.example.dynamicisland.ui.main.HomeDashboardScreen
 import com.example.dynamicisland.ui.network.NetworkControlScreen
@@ -198,31 +200,43 @@ private fun DynamicIslandMainScaffold(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Rounded.Home, contentDescription = "Home") },
-                    label = { Text("Home") }
+                    label = { Text("Home") },
+                    alwaysShowLabel = false
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Rounded.Draw, contentDescription = "Gestures") },
-                    label = { Text("Gestures") }
+                    label = { Text("Gestures") },
+                    alwaysShowLabel = false
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Rounded.Bolt, contentDescription = "Network") },
-                    label = { Text("Network") }
+                    label = { Text("Network") },
+                    alwaysShowLabel = false
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Rounded.NotificationsOff, contentDescription = "Mute Apps") },
-                    label = { Text("Mute") }
+                    icon = { Icon(Icons.Rounded.NotificationsActive, contentDescription = "Notify") },
+                    label = { Text("Notify") },
+                    alwaysShowLabel = false
                 )
                 NavigationBarItem(
                     selected = selectedTab == 4,
                     onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Rounded.NotificationsOff, contentDescription = "Hide") },
+                    label = { Text("Hide") },
+                    alwaysShowLabel = false
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 5,
+                    onClick = { selectedTab = 5 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = "Style") },
-                    label = { Text("Style") }
+                    label = { Text("Style") },
+                    alwaysShowLabel = false
                 )
             }
         }
@@ -248,8 +262,9 @@ private fun DynamicIslandMainScaffold(
                 )
                 1 -> GestureManagerScreen()
                 2 -> NetworkControlScreen()
-                3 -> AppMuteScreen()
-                4 -> NotchSettingsScreen()
+                3 -> NotifAppsScreen()
+                4 -> AppMuteScreen()
+                5 -> NotchSettingsScreen()
             }
         }
     }

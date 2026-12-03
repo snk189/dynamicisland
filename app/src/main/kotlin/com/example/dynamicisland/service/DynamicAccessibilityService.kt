@@ -3,6 +3,7 @@ package com.example.dynamicisland.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -114,6 +115,7 @@ class DynamicAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
+        @Suppress("DEPRECATION")
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -121,7 +123,8 @@ class DynamicAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -225,8 +228,12 @@ class DynamicAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val isLocked = km?.isKeyguardLocked == true
         val pkg = event?.packageName?.toString()
-        if (!pkg.isNullOrEmpty() && pkg != packageName && pkg != "com.android.systemui") {
+        if (isLocked) {
+            IslandRepository.setHiddenForForegroundApp(false)
+        } else if (!pkg.isNullOrEmpty() && pkg != packageName && pkg != "com.android.systemui") {
             val muted = IslandRepository.settings.value.mutedPackages
             IslandRepository.setHiddenForForegroundApp(muted.contains(pkg))
         }

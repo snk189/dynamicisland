@@ -140,7 +140,8 @@ data class IslandSettings(
     val longPressAction: GestureAction = GestureAction.OPEN_ACTIVE_APP,
     val otaServerIp: String = "192.168.0.105",
     val autoCheckUpdates: Boolean = true,
-    val mutedPackages: Set<String> = emptySet()
+    val mutedPackages: Set<String> = emptySet(),
+    val allowedNotifPackages: Set<String> = emptySet()
 )
 
 data class IslandUiState(
@@ -158,7 +159,8 @@ data class IslandUiState(
     val isDndOn: Boolean = false,
     val isHiddenForForegroundApp: Boolean = false,
     val isCollapsedToPunchHole: Boolean = false,
-    val isGesturePadOpen: Boolean = false
+    val isGesturePadOpen: Boolean = false,
+    val interactionEpoch: Long = 0L
 ) {
     fun primaryTab(settings: IslandSettings): ActiveIslandTab? {
         if (selectedTab != null && isTabActive(selectedTab, settings)) return selectedTab

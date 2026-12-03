@@ -386,6 +386,12 @@ class DynamicNotificationListener : NotificationListenerService() {
             return
         }
 
+        if (!IslandRepository.settings.value.showNotificationPill ||
+            !IslandRepository.isNotifAllowed(pkg)
+        ) {
+            return
+        }
+
         if (title.isBlank() && text.isBlank()) return
 
         val progressMax = extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0

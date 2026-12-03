@@ -149,17 +149,14 @@ fun DynamicIslandOverlay() {
 
     if (mode == IslandDisplayMode.HIDDEN) return
 
-    // Auto-collapse expanded -> compact -> small punch-hole after timeout
-    LaunchedEffect(uiState.isExpanded, uiState.isCollapsedToPunchHole, primaryTab, settings.autoCollapseSeconds) {
+    // Auto-collapse 3 seconds after last user inactivity (except incoming calls)
+    LaunchedEffect(uiState.isExpanded, uiState.isCollapsedToPunchHole, primaryTab, uiState.interactionEpoch) {
         val isIncomingCall = primaryTab == ActiveIslandTab.CALL && uiState.call?.isIncoming == true
         if (isIncomingCall) return@LaunchedEffect
 
-        if (uiState.isExpanded) {
-            delay(settings.autoCollapseSeconds * 1000L)
+        if (uiState.isExpanded || mode == IslandDisplayMode.COMPACT) {
+            delay(3000L)
             IslandRepository.setExpanded(false)
-            IslandRepository.setCollapsedToPunchHole(true)
-        } else if (mode == IslandDisplayMode.COMPACT) {
-            delay(settings.autoCollapseSeconds * 1000L)
             IslandRepository.setCollapsedToPunchHole(true)
         }
     }
@@ -698,31 +695,46 @@ private fun ExpandedContent(
                 icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
                 label = "Torch",
                 active = uiState.isFlashlightOn,
-                onClick = { IslandRepository.toggleFlashlight(context) }
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.toggleFlashlight(context)
+                }
             )
             QuickChip(
                 icon = Icons.Rounded.DoNotDisturbOn,
                 label = "DND",
                 active = uiState.isDndOn,
-                onClick = { IslandRepository.toggleDnd(context) }
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.toggleDnd(context)
+                }
             )
             QuickChip(
                 icon = Icons.Rounded.VolumeDown,
                 label = "Vol-",
                 active = false,
-                onClick = { IslandRepository.adjustMediaVolume(context, raise = false) }
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.adjustMediaVolume(context, raise = false)
+                }
             )
             QuickChip(
                 icon = Icons.Rounded.VolumeUp,
                 label = "Vol+",
                 active = false,
-                onClick = { IslandRepository.adjustMediaVolume(context, raise = true) }
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.adjustMediaVolume(context, raise = true)
+                }
             )
             QuickChip(
                 icon = Icons.Rounded.Timer,
                 label = "1m",
                 active = uiState.timer != null,
-                onClick = { IslandRepository.startQuickTimer(60, "1 Min Timer") }
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.startQuickTimer(60, "1 Min Timer")
+                }
             )
             QuickChip(
                 icon = Icons.Rounded.Settings,
@@ -790,15 +802,18 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
                 isPlaying = music.isPlaying,
                 isDragging = isDragging,
                 onDragStart = { f ->
+                    IslandRepository.bumpInteraction()
                     isDragging = true
                     dragFraction = f
                 },
                 onDrag = { f ->
+                    IslandRepository.bumpInteraction()
                     dragFraction = f
                 },
                 onDragEnd = {
                     val targetMs = (dragFraction * music.durationMs).toLong()
                     isDragging = false
+                    IslandRepository.bumpInteraction()
                     IslandRepository.seekMusicLocally(targetMs)
                 }
             )
@@ -877,7 +892,10 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 IconButton(
-                    onClick = { IslandRepository.onMediaPrevious?.invoke() },
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.onMediaPrevious?.invoke()
+                    },
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(26.dp))
@@ -888,7 +906,10 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
                         .size(42.dp)
                         .clip(CircleShape)
                         .background(Color.White)
-                        .clickable { IslandRepository.onMediaPlayPause?.invoke() }
+                        .clickable {
+                            IslandRepository.bumpInteraction()
+                            IslandRepository.onMediaPlayPause?.invoke()
+                        }
                 ) {
                     Icon(
                         imageVector = if (music.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -898,7 +919,10 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
                     )
                 }
                 IconButton(
-                    onClick = { IslandRepository.onMediaNext?.invoke() },
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.onMediaNext?.invoke()
+                    },
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(26.dp))
@@ -1081,7 +1105,10 @@ private fun ExpandedCallCard(call: CallActivity) {
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(if (uiState.isCallMuted) Color.White else Color.White.copy(alpha = 0.16f))
-                    .clickable { IslandRepository.toggleCallMute(context, call) }
+                    .clickable {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.toggleCallMute(context, call)
+                    }
             ) {
                 Icon(
                     imageVector = if (uiState.isCallMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
@@ -1098,7 +1125,10 @@ private fun ExpandedCallCard(call: CallActivity) {
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(if (uiState.isCallSpeaker) Color.White else Color.White.copy(alpha = 0.16f))
-                    .clickable { IslandRepository.toggleCallSpeaker(context) }
+                    .clickable {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.toggleCallSpeaker(context)
+                    }
             ) {
                 Icon(
                     imageVector = Icons.Rounded.VolumeUp,
