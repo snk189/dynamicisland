@@ -29,6 +29,7 @@ enum class AutomationAction(val label: String) {
     TYPE_TEXT("Type Text"),
     SCROLL_TO_TEXT("Scroll to Text"),
     TOGGLE_4G_5G("Toggle 4G / 5G"),
+    OPEN_RADIO_INFO("Direct 4G/5G Radio Info"),
     RINGER_SILENT("Mute (Silent)"),
     RINGER_VIBRATE("Vibrate Mode"),
     RINGER_NORMAL("Ring (Unmute)"),
@@ -160,6 +161,9 @@ object AutomationStore {
             AutomationAction.TOGGLE_4G_5G -> {
                 executeToggle4g5g(service)
             }
+            AutomationAction.OPEN_RADIO_INFO -> {
+                openRadioInfo(service)
+            }
             AutomationAction.RINGER_SILENT -> setRinger(service, AudioManager.RINGER_MODE_SILENT)
             AutomationAction.RINGER_VIBRATE -> setRinger(service, AudioManager.RINGER_MODE_VIBRATE)
             AutomationAction.RINGER_NORMAL -> setRinger(service, AudioManager.RINGER_MODE_NORMAL)
@@ -216,6 +220,22 @@ object AutomationStore {
             clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             withContext(Dispatchers.Main) {
                 Toast.makeText(service, "Toggled 4G / 5G", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun openRadioInfo(context: Context) {
+        val intents = listOf(
+            Intent().setClassName("com.android.phone", "com.android.phone.settings.RadioInfo"),
+            Intent().setClassName("com.android.settings", "com.android.settings.RadioInfo"),
+            Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)
+        )
+        for (intent in intents) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {
             }
         }
     }

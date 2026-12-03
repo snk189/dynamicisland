@@ -256,14 +256,14 @@ fun DynamicIslandOverlay() {
     val shape = RoundedCornerShape(animCorner)
 
     Row(
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
             .padding(
-                start = if (mode == IslandDisplayMode.IDLE_PILL) 20.dp else 4.dp,
-                end = if (mode == IslandDisplayMode.IDLE_PILL) 20.dp else 4.dp,
-                top = if (mode == IslandDisplayMode.EXPANDED) 10.dp else if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp,
-                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp
+                start = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
+                end = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
+                top = 0.dp,
+                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 12.dp else 0.dp
             )
             .then(
                 if (mode == IslandDisplayMode.COMPACT) {
