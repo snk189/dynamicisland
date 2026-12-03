@@ -60,6 +60,11 @@ object GestureStore {
         save(_gestures.value + normalized)
     }
 
+    fun updateGesture(gesture: CustomGesture) {
+        val normalized = gesture.copy(points = normalize(resample(gesture.points, RESAMPLE_N)))
+        save(_gestures.value.map { if (it.id == normalized.id) normalized else it })
+    }
+
     fun removeGesture(id: String) {
         save(_gestures.value.filterNot { it.id == id })
     }

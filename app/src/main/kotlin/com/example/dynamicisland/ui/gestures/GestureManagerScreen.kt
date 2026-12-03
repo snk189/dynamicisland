@@ -1,7 +1,12 @@
 package com.example.dynamicisland.ui.gestures
 
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,10 +30,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,12 +66,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.util.CustomGesture
 import com.example.dynamicisland.util.CustomGestureActionType
@@ -70,10 +84,17 @@ import com.example.dynamicisland.util.GestureStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private data class AppPickerItem(
+    val packageName: String,
+    val label: String,
+    val icon: Bitmap?
+)
+
 @Composable
 fun GestureManagerScreen() {
     val gestures by GestureStore.gestures.collectAsState()
-    var showAddDialog by remember { mutableStateOf(false) }
+    var editingGesture by remember { mutableStateOf<CustomGesture?>(null) }
+    var isCreatingNew by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -99,7 +120,10 @@ fun GestureManagerScreen() {
             modifier = Modifier.fillMaxWidth()
         ) {
             Button(
-                onClick = { showAddDialog = true },
+                onClick = {
+                    editingGesture = null
+                    isCreatingNew = true
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
                 modifier = Modifier.weight(1f)
             ) {
@@ -157,6 +181,12 @@ fun GestureManagerScreen() {
                                 fontSize = 12.sp
                             )
                         }
+                        IconButton(onClick = {
+                            editingGesture = gesture
+                            isCreatingNew = false
+                        }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = Color.White.copy(alpha = 0.8f))
+                        }
                         IconButton(onClick = { GestureStore.removeGesture(gesture.id) }) {
                             Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Color(0xFFFF3B30))
                         }
@@ -166,12 +196,21 @@ fun GestureManagerScreen() {
         }
     }
 
-    if (showAddDialog) {
-        AddCustomGestureDialog(
-            onDismiss = { showAddDialog = false },
-            onSave = { newGesture ->
-                GestureStore.addGesture(newGesture)
-                showAddDialog = false
+    if (isCreatingNew || editingGesture != null) {
+        GestureEditorDialog(
+            initial = editingGesture,
+            onDismiss = {
+                isCreatingNew = false
+                editingGesture = null
+            },
+            onSave = { saved ->
+                if (editingGesture != null) {
+                    GestureStore.updateGesture(saved)
+                } else {
+                    GestureStore.addGesture(saved)
+                }
+                isCreatingNew = false
+                editingGesture = null
             }
         )
     }
@@ -207,53 +246,114 @@ private fun GestureThumbnail(points: List<GesturePoint>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddCustomGestureDialog(
+private fun GestureEditorDialog(
+    initial: CustomGesture?,
     onDismiss: () -> Unit,
     onSave: (CustomGesture) -> Unit
 ) {
     val context = LocalContext.current
-    var name by remember { mutableStateOf("") }
-    var actionType by remember { mutableStateOf(CustomGestureActionType.TOGGLE_TORCH) }
-    var selectedApp by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var actionType by remember { mutableStateOf(initial?.actionType ?: CustomGestureActionType.TOGGLE_TORCH) }
+    var selectedPkg by remember { mutableStateOf(initial?.targetPackage ?: "") }
+    var selectedAppName by remember { mutableStateOf(initial?.targetAppName ?: "") }
     var appSearch by remember { mutableStateOf("") }
-    var installedApps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var installedApps by remember { mutableStateOf<List<AppPickerItem>>(emptyList()) }
+
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var keepExistingPoints by remember { mutableStateOf(initial != null) }
 
     LaunchedEffect(Unit) {
         installedApps = withContext(Dispatchers.IO) {
             val pm = context.packageManager
             pm.getInstalledApplications(PackageManager.GET_META_DATA)
                 .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
-                .map { it.packageName to pm.getApplicationLabel(it).toString() }
-                .sortedBy { it.second.lowercase() }
+                .map { info ->
+                    val label = pm.getApplicationLabel(info).toString()
+                    val icon = try {
+                        drawableToBitmap(pm.getApplicationIcon(info), 72)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    AppPickerItem(info.packageName, label, icon)
+                }
+                .sortedBy { it.label.lowercase() }
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Custom Gesture") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = Color(0xFF141416),
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.88f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (initial != null) "Edit Gesture" else "Create Custom Gesture",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
+
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Gesture Name (e.g. T for Torch)") },
+                    label = { Text("Gesture Name (e.g. W for WhatsApp)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Draw Gesture Below:", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (keepExistingPoints) "Current shape (draw to replace):" else "Draw gesture below:",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
+                    TextButton(onClick = {
+                        strokes.clear()
+                        keepExistingPoints = false
+                    }) {
+                        Text("Clear", fontSize = 12.sp)
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color.Black)
-                        .border(1.dp, Color(0xFF0A84FF).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .border(1.dp, Color(0xFF0A84FF).copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                         .pointerInput(Unit) {
                             detectDragGestures(
-                                onDragStart = { currentStroke = listOf(it) },
+                                onDragStart = {
+                                    keepExistingPoints = false
+                                    currentStroke = listOf(it)
+                                },
                                 onDrag = { change, _ ->
                                     change.consume()
                                     currentStroke = currentStroke + change.position
@@ -266,25 +366,36 @@ private fun AddCustomGestureDialog(
                         }
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        (strokes + listOf(currentStroke)).forEach { pts ->
-                            if (pts.size >= 2) {
-                                val path = Path().apply {
-                                    moveTo(pts.first().x, pts.first().y)
-                                    for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                        if (keepExistingPoints && initial != null && initial.points.size >= 2) {
+                            val pad = 28f
+                            val w = size.width - pad * 2
+                            val h = size.height - pad * 2
+                            val path = Path()
+                            initial.points.forEachIndexed { idx, p ->
+                                val x = pad + (p.x + 0.5f) * w
+                                val y = pad + (p.y + 0.5f) * h
+                                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            drawPath(
+                                path,
+                                color = Color(0xFF64D2FF).copy(alpha = 0.75f),
+                                style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        } else {
+                            (strokes + listOf(currentStroke)).forEach { pts ->
+                                if (pts.size >= 2) {
+                                    val path = Path().apply {
+                                        moveTo(pts.first().x, pts.first().y)
+                                        for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                                    }
+                                    drawPath(
+                                        path,
+                                        color = Color(0xFF64D2FF),
+                                        style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                    )
                                 }
-                                drawPath(
-                                    path,
-                                    color = Color(0xFF64D2FF),
-                                    style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                )
                             }
                         }
-                    }
-                    TextButton(
-                        onClick = { strokes.clear() },
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) {
-                        Text("Clear", fontSize = 11.sp)
                     }
                 }
 
@@ -302,53 +413,131 @@ private fun AddCustomGestureDialog(
                     OutlinedTextField(
                         value = appSearch,
                         onValueChange = { appSearch = it },
-                        placeholder = { Text("Search app to open...") },
+                        placeholder = { Text("Search app...") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     val filtered = installedApps.filter {
-                        appSearch.isBlank() || it.second.contains(appSearch, ignoreCase = true)
+                        appSearch.isBlank() ||
+                            it.label.contains(appSearch, ignoreCase = true) ||
+                            it.packageName.contains(appSearch, ignoreCase = true)
                     }
-                    LazyColumn(modifier = Modifier.height(110.dp)) {
-                        items(filtered) { (pkg, label) ->
-                            val isSel = selectedApp?.first == pkg
-                            Text(
-                                text = label,
-                                color = if (isSel) Color(0xFF34C759) else Color.White,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 13.sp,
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val isSel = selectedPkg == app.packageName
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { selectedApp = pkg to label }
-                                    .padding(vertical = 6.dp, horizontal = 8.dp)
-                            )
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSel) Color(0xFF0A84FF).copy(alpha = 0.22f) else Color(0xFF1E1E22))
+                                    .clickable {
+                                        selectedPkg = app.packageName
+                                        selectedAppName = app.label
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                if (app.icon != null) {
+                                    Image(
+                                        bitmap = app.icon.asImageBitmap(),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        color = Color.White,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = app.packageName,
+                                        color = Color.White.copy(alpha = 0.5f),
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSel) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = Color(0xFF34C759),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+
+                val hasValidShape = (keepExistingPoints && initial != null) || strokes.flatten().size >= 4
+                val hasValidTarget = actionType != CustomGestureActionType.OPEN_APP || selectedPkg.isNotBlank()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        enabled = hasValidShape && hasValidTarget,
+                        onClick = {
+                            val pts = if (keepExistingPoints && initial != null) {
+                                initial.points
+                            } else {
+                                strokes.flatten().map { GesturePoint(it.x, it.y) }
+                            }
+                            onSave(
+                                CustomGesture(
+                                    id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+                                    name = name.ifBlank {
+                                        if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else actionType.label
+                                    },
+                                    actionType = actionType,
+                                    targetPackage = if (actionType == CustomGestureActionType.OPEN_APP) selectedPkg else "",
+                                    targetAppName = if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else "",
+                                    points = pts
+                                )
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (initial != null) "Update" else "Save")
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = strokes.flatten().size >= 4 &&
-                    (actionType != CustomGestureActionType.OPEN_APP || selectedApp != null),
-                onClick = {
-                    val pts = strokes.flatten().map { GesturePoint(it.x, it.y) }
-                    onSave(
-                        CustomGesture(
-                            name = name.ifBlank { actionType.label },
-                            actionType = actionType,
-                            targetPackage = selectedApp?.first.orEmpty(),
-                            targetAppName = selectedApp?.second.orEmpty(),
-                            points = pts
-                        )
-                    )
-                }
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
+}
+
+private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+    if (drawable is BitmapDrawable && drawable.bitmap != null) {
+        return Bitmap.createScaledBitmap(drawable.bitmap, sizePx, sizePx, true)
+    }
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    drawable.setBounds(0, 0, sizePx, sizePx)
+    drawable.draw(canvas)
+    return bitmap
 }
