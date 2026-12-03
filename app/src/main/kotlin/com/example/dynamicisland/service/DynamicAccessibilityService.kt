@@ -185,7 +185,7 @@ class DynamicAccessibilityService : AccessibilityService() {
                     } else {
                         val density = resources.displayMetrics.density
                         val newX = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density).toInt()
-                        val newY = (notch.topY + (settings.yOffsetDp * density).toInt()).coerceAtLeast(0)
+                        val newY = (notch.topY + (settings.yOffsetDp * density).toInt() - 2).coerceAtLeast(0)
                         if (params.width != WindowManager.LayoutParams.WRAP_CONTENT || params.x != newX || params.y != newY) {
                             params.width = WindowManager.LayoutParams.WRAP_CONTENT
                             params.height = WindowManager.LayoutParams.WRAP_CONTENT
@@ -301,22 +301,21 @@ class DynamicAccessibilityService : AccessibilityService() {
     }
 
     private fun clickNodeWithText(node: AccessibilityNodeInfo, text: String): Boolean {
-        if (text.isBlank()) return false
-        if (node.text?.toString()?.contains(text, ignoreCase = true) == true ||
-            node.contentDescription?.toString()?.contains(text, ignoreCase = true) == true
+        val target = text.trim()
+        if (target.isBlank()) return false
+        if (node.text?.toString()?.contains(target, ignoreCase = true) == true ||
+            node.contentDescription?.toString()?.contains(target, ignoreCase = true) == true
         ) {
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+
             var clickableNode: AccessibilityNodeInfo? = node
             while (clickableNode != null && !clickableNode.isClickable) {
                 clickableNode = clickableNode.parent
             }
-            if (clickableNode != null && clickableNode.isClickable) {
-                if (clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    return true
-                }
-            }
+            val clicked = clickableNode != null && clickableNode.isClickable &&
+                clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 
-            val rect = Rect()
-            node.getBoundsInScreen(rect)
             if (!rect.isEmpty) {
                 val path = Path().apply {
                     moveTo(rect.exactCenterX(), rect.exactCenterY())
@@ -326,10 +325,11 @@ class DynamicAccessibilityService : AccessibilityService() {
                 dispatchGesture(gestureBuilder.build(), null, null)
                 return true
             }
+            if (clicked) return true
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
-            if (child != null && clickNodeWithText(child, text)) {
+            if (child != null && clickNodeWithText(child, target)) {
                 return true
             }
         }

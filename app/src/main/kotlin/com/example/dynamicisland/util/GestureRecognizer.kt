@@ -41,7 +41,8 @@ data class CustomGesture(
     val targetAppName: String = "",
     val targetAutomationId: String = "",
     val targetAutomationName: String = "",
-    val points: List<GesturePoint>
+    val points: List<GesturePoint>,
+    val strokes: List<List<GesturePoint>> = emptyList()
 )
 
 object GestureStore {
@@ -66,13 +67,26 @@ object GestureStore {
     }
 
     fun addGesture(gesture: CustomGesture) {
-        val normalized = gesture.copy(points = normalize(resample(gesture.points, RESAMPLE_N)))
+        val normalized = normalizeGesture(gesture)
         save(_gestures.value + normalized)
     }
 
     fun updateGesture(gesture: CustomGesture) {
-        val normalized = gesture.copy(points = normalize(resample(gesture.points, RESAMPLE_N)))
+        val normalized = normalizeGesture(gesture)
         save(_gestures.value.map { if (it.id == normalized.id) normalized else it })
+    }
+
+    private fun normalizeGesture(gesture: CustomGesture): CustomGesture {
+        val rawStrokes = if (gesture.strokes.isNotEmpty()) {
+            gesture.strokes.filter { it.isNotEmpty() }
+        } else {
+            listOf(gesture.points)
+        }
+        val normStrokes = normalizeMultiStroke(rawStrokes)
+        return gesture.copy(
+            points = normStrokes.flatten(),
+            strokes = normStrokes
+        )
     }
 
     fun removeGesture(id: String) {
@@ -85,17 +99,19 @@ object GestureStore {
 
     /**
      * Stroke-order and stroke-direction independent recognizer using a 16x16 blurred spatial grid.
-     * Drawing I as (vertical -> top -> bottom) or (bottom -> top -> vertical) produces the same match!
+     * Resamples each stroke separately (never interpolating across pen-up jumps between strokes).
      */
-    fun recognize(rawPoints: List<GesturePoint>): Pair<CustomGesture, Float>? {
-        if (rawPoints.size < 4 || _gestures.value.isEmpty()) return null
-        val candidateGrid = rasterize(normalize(resample(rawPoints, RESAMPLE_N)))
+    fun recognize(rawStrokes: List<List<GesturePoint>>): Pair<CustomGesture, Float>? {
+        val nonEmpty = rawStrokes.filter { it.isNotEmpty() }
+        if (nonEmpty.sumOf { it.size } < 4 || _gestures.value.isEmpty()) return null
+        val candidateGrid = rasterize(normalizeMultiStroke(nonEmpty).flatten())
         var bestGesture: CustomGesture? = null
         var bestSim = -1f
 
         for (g in _gestures.value) {
-            if (g.points.size < 4) continue
-            val templateGrid = rasterize(normalize(resample(g.points, RESAMPLE_N)))
+            val gStrokes = if (g.strokes.isNotEmpty()) g.strokes else listOf(g.points)
+            if (gStrokes.sumOf { it.size } < 4) continue
+            val templateGrid = rasterize(normalizeMultiStroke(gStrokes).flatten())
             val sim = cosineSimilarity(candidateGrid, templateGrid)
             if (sim > bestSim) {
                 bestSim = sim
@@ -209,6 +225,13 @@ object GestureStore {
                     pts.put(JSONObject().put("x", p.x.toDouble()).put("y", p.y.toDouble()))
                 }
                 put("points", pts)
+                val strokesArr = JSONArray()
+                g.strokes.forEach { st ->
+                    val sArr = JSONArray()
+                    st.forEach { p -> sArr.put(JSONObject().put("x", p.x.toDouble()).put("y", p.y.toDouble())) }
+                    strokesArr.put(sArr)
+                }
+                put("strokes", strokesArr)
             }
             arr.put(obj)
         }
@@ -228,6 +251,18 @@ object GestureStore {
                 val typeName = obj.optString("actionType", CustomGestureActionType.TOGGLE_TORCH.name)
                 val type = CustomGestureActionType.entries.firstOrNull { it.name == typeName }
                     ?: CustomGestureActionType.TOGGLE_TORCH
+                val strokesList = mutableListOf<List<GesturePoint>>()
+                val strokesArr = obj.optJSONArray("strokes")
+                if (strokesArr != null) {
+                    for (sIdx in 0 until strokesArr.length()) {
+                        val sArr = strokesArr.getJSONArray(sIdx)
+                        val st = (0 until sArr.length()).map { k ->
+                            val p = sArr.getJSONObject(k)
+                            GesturePoint(p.getDouble("x").toFloat(), p.getDouble("y").toFloat())
+                        }
+                        if (st.isNotEmpty()) strokesList.add(st)
+                    }
+                }
                 CustomGesture(
                     id = obj.optString("id", UUID.randomUUID().toString()),
                     name = obj.optString("name", "Gesture"),
@@ -236,7 +271,8 @@ object GestureStore {
                     targetAppName = obj.optString("targetAppName", ""),
                     targetAutomationId = obj.optString("targetAutomationId", ""),
                     targetAutomationName = obj.optString("targetAutomationName", ""),
-                    points = pts
+                    points = pts,
+                    strokes = strokesList
                 )
             }
         } catch (_: Exception) {
@@ -348,6 +384,29 @@ object GestureStore {
         }
         while (out.size < n) out.add(src.last())
         return out.take(n)
+    }
+
+    private fun normalizeMultiStroke(strokes: List<List<GesturePoint>>): List<List<GesturePoint>> {
+        val all = strokes.flatten()
+        if (all.isEmpty()) return strokes
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (p in all) {
+            if (p.x < minX) minX = p.x
+            if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.y > maxY) maxY = p.y
+        }
+        val scale = max(maxX - minX, maxY - minY).coerceAtLeast(1e-4f)
+        val cx = (minX + maxX) / 2f
+        val cy = (minY + maxY) / 2f
+        val perStrokeN = (RESAMPLE_N / strokes.size.coerceAtLeast(1)).coerceIn(8, 24)
+        return strokes.map { st ->
+            val resampled = if (st.size >= 2) resample(st, perStrokeN) else st
+            resampled.map { GesturePoint((it.x - cx) / scale, (it.y - cy) / scale) }
+        }
     }
 
     private fun normalize(points: List<GesturePoint>): List<GesturePoint> {

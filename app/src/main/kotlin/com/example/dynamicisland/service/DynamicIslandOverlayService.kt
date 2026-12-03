@@ -251,7 +251,7 @@ class DynamicIslandOverlayService : Service() {
                     } else {
                         val density = resources.displayMetrics.density
                         val newX = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density).toInt()
-                        val newY = (notch.topY + (settings.yOffsetDp * density).toInt()).coerceAtLeast(0)
+                        val newY = (notch.topY + (settings.yOffsetDp * density).toInt() - 2).coerceAtLeast(0)
                         if (params.width != WindowManager.LayoutParams.WRAP_CONTENT || params.x != newX || params.y != newY) {
                             params.width = WindowManager.LayoutParams.WRAP_CONTENT
                             params.height = WindowManager.LayoutParams.WRAP_CONTENT

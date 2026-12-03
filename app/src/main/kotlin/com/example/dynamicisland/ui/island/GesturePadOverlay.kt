@@ -50,8 +50,8 @@ fun GesturePadOverlay() {
     LaunchedEffect(strokeEpoch, isDrawing) {
         if (!isDrawing && strokeEpoch > 0 && strokes.isNotEmpty()) {
             delay(550L)
-            val allPoints = strokes.flatten().map { GesturePoint(it.x, it.y) }
-            val match = GestureStore.recognize(allPoints)
+            val allStrokes = strokes.map { st -> st.map { GesturePoint(it.x, it.y) } }
+            val match = GestureStore.recognize(allStrokes)
             if (match != null) {
                 GestureStore.execute(context, match.first)
                 IslandRepository.setGesturePadOpen(false)

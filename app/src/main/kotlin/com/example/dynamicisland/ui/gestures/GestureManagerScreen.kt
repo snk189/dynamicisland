@@ -538,6 +538,11 @@ private fun GestureEditorDialog(
                                 } else {
                                     strokes.flatten().map { GesturePoint(it.x, it.y) }
                                 }
+                                val strokeList = if (keepExistingPoints && initial != null) {
+                                    initial.strokes
+                                } else {
+                                    strokes.map { st -> st.map { GesturePoint(it.x, it.y) } }
+                                }
                                 onSave(
                                     CustomGesture(
                                         id = initial?.id ?: UUID.randomUUID().toString(),
@@ -547,7 +552,8 @@ private fun GestureEditorDialog(
                                         actionType = actionType,
                                         targetPackage = if (actionType == CustomGestureActionType.OPEN_APP) selectedPkg else "",
                                         targetAppName = if (actionType == CustomGestureActionType.OPEN_APP) selectedAppName else "",
-                                        points = pts
+                                        points = pts,
+                                        strokes = strokeList
                                     )
                                 )
                             },
