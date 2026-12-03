@@ -69,7 +69,15 @@ object AutomationStore {
         if (raw == null) {
             save(defaultAutomations())
         } else {
-            _automations.value = parseJson(raw)
+            val existing = parseJson(raw).toMutableList()
+            val existingIds = existing.map { it.id }.toSet()
+            val missingPresets = defaultAutomations().filter { it.id !in existingIds }
+            if (missingPresets.isNotEmpty()) {
+                existing.addAll(missingPresets)
+                save(existing)
+            } else {
+                _automations.value = existing
+            }
         }
     }
 
