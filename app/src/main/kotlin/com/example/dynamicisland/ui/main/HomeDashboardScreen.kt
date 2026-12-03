@@ -27,22 +27,32 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.util.NotchDetector
+import com.example.dynamicisland.util.OtaUpdateInfo
+import com.example.dynamicisland.util.WifiOtaUpdater
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -258,7 +271,145 @@ fun HomeDashboardScreen(
             }
         }
 
+        WifiOtaUpdateCard()
+
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun WifiOtaUpdateCard() {
+    val context = LocalContext.current
+    val settings by IslandRepository.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    val phoneIp = remember { WifiOtaUpdater.getPhoneWifiIp() ?: "Not on Wi-Fi" }
+    val (curCode, curName) = remember { WifiOtaUpdater.getCurrentVersion(context) }
+
+    var serverIpInput by remember(settings.otaServerIp) { mutableStateOf(settings.otaServerIp) }
+    var statusText by remember { mutableStateOf("Installed: v$curName (build $curCode)") }
+    var updateInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
+    var isChecking by remember { mutableStateOf(false) }
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+
+    fun runCheck(autoInstallIfNewer: Boolean = false) {
+        if (isChecking || isDownloading) return
+        scope.launch {
+            isChecking = true
+            statusText = "Checking laptop over Wi-Fi..."
+            IslandRepository.updateSettings { it.copy(otaServerIp = serverIpInput.trim()) }
+            val res = WifiOtaUpdater.checkForUpdate(context, serverIpInput.trim())
+            isChecking = false
+            res.onSuccess { info ->
+                updateInfo = info
+                serverIpInput = info.serverIp
+                if (info.hasUpdate) {
+                    statusText = "Update available: v${info.remoteVersionName} (build ${info.remoteVersionCode})"
+                    if (autoInstallIfNewer) {
+                        isDownloading = true
+                        downloadProgress = 0f
+                        val dl = WifiOtaUpdater.downloadAndInstall(context, info.serverIp) { p ->
+                            downloadProgress = p
+                        }
+                        isDownloading = false
+                        dl.onFailure { err -> statusText = "Install error: ${err.message}" }
+                    }
+                } else {
+                    statusText = "Up to date (v${info.currentVersionName} • build ${info.currentVersionCode}) via ${info.serverIp}"
+                }
+            }.onFailure { err ->
+                statusText = err.message ?: "Server not reachable"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (settings.autoCheckUpdates) {
+            runCheck(autoInstallIfNewer = false)
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF161618))
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Wifi, contentDescription = null, tint = Color(0xFF34C759))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Wi-Fi Auto-Update",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp
+                )
+            }
+            Text(
+                text = "Phone Wi-Fi IP: $phoneIp",
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp
+            )
+            OutlinedTextField(
+                value = serverIpInput,
+                onValueChange = { serverIpInput = it },
+                label = { Text("Laptop IP (auto-scans if unreachable)") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = statusText,
+                color = if (updateInfo?.hasUpdate == true) Color(0xFF34C759) else Color.White.copy(alpha = 0.75f),
+                fontSize = 12.sp
+            )
+            if (isDownloading) {
+                LinearProgressIndicator(
+                    progress = { downloadProgress },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = { runCheck(autoInstallIfNewer = false) },
+                    enabled = !isChecking && !isDownloading,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isChecking) "Scanning..." else "Check Wi-Fi")
+                }
+                Button(
+                    onClick = {
+                        val info = updateInfo
+                        if (info != null) {
+                            scope.launch {
+                                isDownloading = true
+                                downloadProgress = 0f
+                                val dl = WifiOtaUpdater.downloadAndInstall(context, info.serverIp) { p ->
+                                    downloadProgress = p
+                                }
+                                isDownloading = false
+                                dl.onFailure { err -> statusText = "Install error: ${err.message}" }
+                            }
+                        } else {
+                            runCheck(autoInstallIfNewer = true)
+                        }
+                    },
+                    enabled = !isChecking && !isDownloading,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isDownloading) "Downloading..." else "Pull & Install")
+                }
+            }
+        }
     }
 }
 

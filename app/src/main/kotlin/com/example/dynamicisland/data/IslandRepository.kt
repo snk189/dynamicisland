@@ -1,15 +1,22 @@
 package com.example.dynamicisland.data
 
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.telecom.TelecomManager
 import androidx.compose.ui.graphics.Color
 import com.example.dynamicisland.model.ActiveIslandTab
 import com.example.dynamicisland.model.BatteryActivity
 import com.example.dynamicisland.model.BluetoothActivity
 import com.example.dynamicisland.model.CallActivity
+import com.example.dynamicisland.model.GestureAction
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandThemeStyle
 import com.example.dynamicisland.model.IslandUiState
@@ -63,6 +70,12 @@ object IslandRepository {
         val themeName = p.getString("theme_style", IslandThemeStyle.ADAPTIVE_GLOW.name)
         val theme = IslandThemeStyle.entries.firstOrNull { it.name == themeName }
             ?: IslandThemeStyle.ADAPTIVE_GLOW
+        val doubleTapName = p.getString("double_tap_action", GestureAction.TOGGLE_TORCH.name)
+        val doubleTap = GestureAction.entries.firstOrNull { it.name == doubleTapName }
+            ?: GestureAction.TOGGLE_TORCH
+        val longPressName = p.getString("long_press_action", GestureAction.OPEN_ACTIVE_APP.name)
+        val longPress = GestureAction.entries.firstOrNull { it.name == longPressName }
+            ?: GestureAction.OPEN_ACTIVE_APP
 
         _settings.value = IslandSettings(
             serviceEnabled = p.getBoolean("service_enabled", false),
@@ -80,6 +93,10 @@ object IslandRepository {
             showNotificationPill = p.getBoolean("show_notification_pill", true),
             showChargingPill = p.getBoolean("show_charging_pill", true),
             showBluetoothPill = p.getBoolean("show_bluetooth_pill", true),
+            doubleTapAction = doubleTap,
+            longPressAction = longPress,
+            otaServerIp = p.getString("ota_server_ip", "192.168.0.105") ?: "192.168.0.105",
+            autoCheckUpdates = p.getBoolean("auto_check_updates", true),
             mutedPackages = p.getStringSet("muted_packages", emptySet())?.toSet() ?: emptySet()
         )
 
@@ -117,6 +134,10 @@ object IslandRepository {
             putBoolean("show_notification_pill", updated.showNotificationPill)
             putBoolean("show_charging_pill", updated.showChargingPill)
             putBoolean("show_bluetooth_pill", updated.showBluetoothPill)
+            putString("double_tap_action", updated.doubleTapAction.name)
+            putString("long_press_action", updated.longPressAction.name)
+            putString("ota_server_ip", updated.otaServerIp)
+            putBoolean("auto_check_updates", updated.autoCheckUpdates)
             putStringSet("muted_packages", updated.mutedPackages)
             apply()
         }
@@ -355,6 +376,105 @@ object IslandRepository {
             cm.setTorchMode(cameraId, next)
             _uiState.update { it.copy(isFlashlightOn = next) }
         } catch (_: Exception) {
+        }
+    }
+
+    fun toggleCallMute(context: Context) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val next = !am.isMicrophoneMute
+            am.isMicrophoneMute = next
+            _uiState.update { it.copy(isCallMuted = next) }
+        } catch (_: Exception) {
+            _uiState.update { it.copy(isCallMuted = !it.isCallMuted) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun toggleCallSpeaker(context: Context) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val next = !am.isSpeakerphoneOn
+            am.isSpeakerphoneOn = next
+            _uiState.update { it.copy(isCallSpeaker = next) }
+        } catch (_: Exception) {
+            _uiState.update { it.copy(isCallSpeaker = !it.isCallSpeaker) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun endCall(context: Context, call: CallActivity) {
+        try {
+            call.declineIntent?.send()
+        } catch (_: Exception) {
+        }
+        try {
+            val tm = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            tm.endCall()
+        } catch (_: Exception) {
+        }
+        _uiState.update { it.copy(call = null, isExpanded = false, isCallMuted = false, isCallSpeaker = false) }
+    }
+
+    fun toggleDnd(context: Context) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!nm.isNotificationPolicyAccessGranted) {
+                val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                return
+            }
+            val currentlyOn = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+            val nextFilter = if (currentlyOn) {
+                NotificationManager.INTERRUPTION_FILTER_ALL
+            } else {
+                NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            }
+            nm.setInterruptionFilter(nextFilter)
+            _uiState.update { it.copy(isDndOn = !currentlyOn) }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun adjustMediaVolume(context: Context, raise: Boolean) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val dir = if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun executeGestureAction(context: Context, action: GestureAction) {
+        when (action) {
+            GestureAction.TOGGLE_TORCH -> toggleFlashlight(context)
+            GestureAction.PLAY_PAUSE_MUSIC -> onMediaPlayPause?.invoke()
+            GestureAction.TOGGLE_DND -> toggleDnd(context)
+            GestureAction.OPEN_CAMERA -> {
+                try {
+                    val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+            GestureAction.START_1M_TIMER -> startQuickTimer(60, "Quick Timer")
+            GestureAction.OPEN_ACTIVE_APP -> {
+                val state = _uiState.value
+                val pkg = when (state.primaryTab(_settings.value)) {
+                    ActiveIslandTab.CALL -> state.call?.packageName
+                    ActiveIslandTab.MUSIC -> state.music?.packageName
+                    ActiveIslandTab.NOTIFICATION -> state.notification?.packageName
+                    else -> null
+                }
+                if (pkg != null) {
+                    onOpenApp?.invoke(pkg)
+                }
+            }
+            GestureAction.NONE -> Unit
         }
     }
 

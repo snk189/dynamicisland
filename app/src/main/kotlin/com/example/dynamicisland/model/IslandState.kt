@@ -17,6 +17,16 @@ enum class IslandThemeStyle(val label: String) {
     NEON_EDGE("Neon Accent Border")
 }
 
+enum class GestureAction(val label: String) {
+    TOGGLE_TORCH("Toggle Flashlight"),
+    PLAY_PAUSE_MUSIC("Play / Pause Music"),
+    TOGGLE_DND("Toggle Do Not Disturb"),
+    OPEN_CAMERA("Open Camera"),
+    START_1M_TIMER("Start 1m Timer"),
+    OPEN_ACTIVE_APP("Open Active App"),
+    NONE("Do Nothing")
+}
+
 enum class ActiveIslandTab {
     CALL,
     MUSIC,
@@ -115,6 +125,10 @@ data class IslandSettings(
     val showNotificationPill: Boolean = true,
     val showChargingPill: Boolean = true,
     val showBluetoothPill: Boolean = true,
+    val doubleTapAction: GestureAction = GestureAction.TOGGLE_TORCH,
+    val longPressAction: GestureAction = GestureAction.OPEN_ACTIVE_APP,
+    val otaServerIp: String = "192.168.0.105",
+    val autoCheckUpdates: Boolean = true,
     val mutedPackages: Set<String> = emptySet()
 )
 
@@ -127,7 +141,10 @@ data class IslandUiState(
     val timer: TimerActivity? = null,
     val isExpanded: Boolean = false,
     val selectedTab: ActiveIslandTab? = null,
-    val isFlashlightOn: Boolean = false
+    val isFlashlightOn: Boolean = false,
+    val isCallMuted: Boolean = false,
+    val isCallSpeaker: Boolean = false,
+    val isDndOn: Boolean = false
 ) {
     fun primaryTab(settings: IslandSettings): ActiveIslandTab? {
         if (selectedTab != null && isTabActive(selectedTab, settings)) return selectedTab

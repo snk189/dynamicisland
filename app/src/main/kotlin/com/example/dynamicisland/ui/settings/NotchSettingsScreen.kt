@@ -2,6 +2,8 @@ package com.example.dynamicisland.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,9 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.model.GestureAction
 import com.example.dynamicisland.model.IslandThemeStyle
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotchSettingsScreen() {
     val settings by IslandRepository.settings.collectAsState()
@@ -123,6 +127,46 @@ fun NotchSettingsScreen() {
             }
         }
 
+        // Gesture Automations
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF161618))
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Gesture Automations", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(
+                    text = "Single Tap expands/collapses. Customize Double Tap & Long Press:",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 12.sp
+                )
+
+                Text("Double Tap Action", color = Color(0xFF0A84FF), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GestureAction.entries.forEach { action ->
+                        FilterChip(
+                            selected = settings.doubleTapAction == action,
+                            onClick = { IslandRepository.updateSettings { it.copy(doubleTapAction = action) } },
+                            label = { Text(action.label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
+                Text("Long Press Action", color = Color(0xFF0A84FF), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GestureAction.entries.forEach { action ->
+                        FilterChip(
+                            selected = settings.longPressAction == action,
+                            onClick = { IslandRepository.updateSettings { it.copy(longPressAction = action) } },
+                            label = { Text(action.label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+            }
+        }
+
         // Behavior & Categories
         Card(
             shape = RoundedCornerShape(24.dp),
@@ -133,6 +177,10 @@ fun NotchSettingsScreen() {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text("Behavior & Features", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+
+                ToggleRow("Auto-Check Wi-Fi Updates on Open", settings.autoCheckUpdates) { v ->
+                    IslandRepository.updateSettings { it.copy(autoCheckUpdates = v) }
+                }
 
                 ToggleRow("Always Show Idle Pill at Notch", settings.alwaysShowIdlePill) { v ->
                     IslandRepository.updateSettings { it.copy(alwaysShowIdlePill = v) }
