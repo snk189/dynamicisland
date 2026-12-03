@@ -1,0 +1,1030 @@
+package com.example.dynamicisland.ui.island
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.graphics.Bitmap
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.dynamicisland.MainActivity
+import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.model.ActiveIslandTab
+import com.example.dynamicisland.model.CallActivity
+import com.example.dynamicisland.model.IslandDisplayMode
+import com.example.dynamicisland.model.IslandSettings
+import com.example.dynamicisland.model.IslandThemeStyle
+import com.example.dynamicisland.model.IslandUiState
+import com.example.dynamicisland.model.MusicActivity
+import com.example.dynamicisland.model.NotificationActivity
+import com.example.dynamicisland.model.TimerActivity
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+@Composable
+fun DynamicIslandOverlay() {
+    val uiState by IslandRepository.uiState.collectAsState()
+    val settings by IslandRepository.settings.collectAsState()
+    val notch by IslandRepository.notchGeometry.collectAsState()
+    val context = LocalContext.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+
+    val primaryTab = uiState.primaryTab(settings)
+    val secondaryTab = uiState.secondaryTab(primaryTab, settings)
+
+    val mode = when {
+        uiState.isExpanded -> IslandDisplayMode.EXPANDED
+        primaryTab != null -> IslandDisplayMode.COMPACT
+        settings.alwaysShowIdlePill -> IslandDisplayMode.IDLE_PILL
+        else -> IslandDisplayMode.HIDDEN
+    }
+
+    if (mode == IslandDisplayMode.HIDDEN) return
+
+    // Auto-collapse expanded island after timeout (except incoming calls)
+    LaunchedEffect(uiState.isExpanded, primaryTab, settings.autoCollapseSeconds) {
+        if (uiState.isExpanded && !(primaryTab == ActiveIslandTab.CALL && uiState.call?.isIncoming == true)) {
+            delay(settings.autoCollapseSeconds * 1000L)
+            IslandRepository.setExpanded(false)
+        }
+    }
+
+    val notchWidthDp = with(density) { notch.width.toDp() }.coerceAtLeast(88.dp)
+    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(26.dp, 38.dp)
+
+    val targetWidth: Dp = when (mode) {
+        IslandDisplayMode.HIDDEN -> 0.dp
+        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 24.dp) * settings.widthScale
+        IslandDisplayMode.COMPACT -> 228.dp * settings.widthScale
+        IslandDisplayMode.EXPANDED -> 352.dp
+    }
+
+    val targetHeight: Dp = when (mode) {
+        IslandDisplayMode.HIDDEN -> 0.dp
+        IslandDisplayMode.IDLE_PILL -> notchHeightDp * settings.heightScale
+        IslandDisplayMode.COMPACT -> (notchHeightDp.coerceAtLeast(34.dp)) * settings.heightScale
+        IslandDisplayMode.EXPANDED -> when (primaryTab) {
+            ActiveIslandTab.MUSIC -> 182.dp
+            ActiveIslandTab.CALL -> 156.dp
+            ActiveIslandTab.NOTIFICATION -> 164.dp
+            else -> 148.dp
+        }
+    }
+
+    val targetCorner: Dp = when (mode) {
+        IslandDisplayMode.EXPANDED -> 32.dp
+        else -> 50.dp
+    }
+
+    val springSpec = spring<Dp>(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    val animWidth by animateDpAsState(targetWidth, springSpec, label = "islandW")
+    val animHeight by animateDpAsState(targetHeight, springSpec, label = "islandH")
+    val animCorner by animateDpAsState(targetCorner, springSpec, label = "islandR")
+
+    val accentColor = when (primaryTab) {
+        ActiveIslandTab.MUSIC -> uiState.music?.accentColor ?: Color(0xFF1DB954)
+        ActiveIslandTab.CALL -> Color(0xFF34C759)
+        ActiveIslandTab.BATTERY -> Color(0xFF30D158)
+        ActiveIslandTab.BLUETOOTH -> Color(0xFF0A84FF)
+        ActiveIslandTab.TIMER -> Color(0xFFFF9F0A)
+        ActiveIslandTab.NOTIFICATION -> Color(0xFF5E5CE6)
+        null -> Color(0xFF3A3A3C)
+    }
+
+    val borderBrush = when (settings.themeStyle) {
+        IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
+        )
+        IslandThemeStyle.ADAPTIVE_GLOW -> Brush.linearGradient(
+            listOf(accentColor.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f))
+        )
+        IslandThemeStyle.NEON_EDGE -> Brush.linearGradient(
+            listOf(accentColor.copy(alpha = 0.9f), Color(0xFF0A84FF).copy(alpha = 0.8f))
+        )
+    }
+
+    val shape = RoundedCornerShape(animCorner)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(animWidth)
+                .height(animHeight)
+                .shadow(
+                    elevation = if (mode == IslandDisplayMode.EXPANDED) 20.dp else 8.dp,
+                    shape = shape,
+                    ambientColor = accentColor,
+                    spotColor = accentColor
+                )
+                .clip(shape)
+                .background(Color.Black)
+                .border(
+                    width = if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 1.5.dp else 1.dp,
+                    brush = borderBrush,
+                    shape = shape
+                )
+                .pointerInput(primaryTab, mode) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { totalDrag = 0f },
+                        onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                        onDragEnd = {
+                            if (totalDrag > 70f) {
+                                IslandRepository.cycleActiveTab(1)
+                            } else if (totalDrag < -70f) {
+                                IslandRepository.dismissCurrentActivity()
+                            }
+                        }
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (settings.hapticFeedback) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    IslandRepository.setExpanded(!uiState.isExpanded)
+                }
+        ) {
+            AnimatedContent(
+                targetState = mode to primaryTab,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                },
+                label = "islandContent"
+            ) { (currentMode, tab) ->
+                when (currentMode) {
+                    IslandDisplayMode.HIDDEN -> Unit
+                    IslandDisplayMode.IDLE_PILL -> IdlePillContent()
+                    IslandDisplayMode.COMPACT -> CompactContent(
+                        tab = tab,
+                        uiState = uiState,
+                        settings = settings,
+                        accentColor = accentColor
+                    )
+                    IslandDisplayMode.EXPANDED -> ExpandedContent(
+                        tab = tab,
+                        uiState = uiState,
+                        accentColor = accentColor,
+                        onOpenSettings = {
+                            IslandRepository.setExpanded(false)
+                            val intent = Intent(context, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
+                    )
+                }
+            }
+        }
+
+        // Split secondary mini-pill (Apple dual-activity)
+        if (mode == IslandDisplayMode.COMPACT && secondaryTab != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            SecondaryMiniPill(
+                tab = secondaryTab,
+                uiState = uiState,
+                height = animHeight,
+                onClick = {
+                    if (settings.hapticFeedback) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    IslandRepository.cycleActiveTab(1)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun IdlePillContent() {
+    Box(modifier = Modifier.fillMaxSize())
+}
+
+@Composable
+private fun SecondaryMiniPill(
+    tab: ActiveIslandTab,
+    uiState: IslandUiState,
+    height: Dp,
+    onClick: () -> Unit
+) {
+    val icon = when (tab) {
+        ActiveIslandTab.MUSIC -> Icons.Rounded.MusicNote
+        ActiveIslandTab.CALL -> Icons.Rounded.Call
+        ActiveIslandTab.TIMER -> Icons.Rounded.Timer
+        ActiveIslandTab.NOTIFICATION -> Icons.Rounded.Notifications
+        ActiveIslandTab.BATTERY -> Icons.Rounded.BatteryChargingFull
+        ActiveIslandTab.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+    }
+    val tint = when (tab) {
+        ActiveIslandTab.CALL -> Color(0xFF34C759)
+        ActiveIslandTab.TIMER -> Color(0xFFFF9F0A)
+        ActiveIslandTab.MUSIC -> uiState.music?.accentColor ?: Color(0xFF1DB954)
+        else -> Color.White
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(height)
+            .clip(CircleShape)
+            .background(Color.Black)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun CompactContent(
+    tab: ActiveIslandTab?,
+    uiState: IslandUiState,
+    settings: IslandSettings,
+    accentColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        when (tab) {
+            ActiveIslandTab.MUSIC -> {
+                val music = uiState.music
+                if (music != null) {
+                    BitmapOrIcon(
+                        bitmap = music.albumArt,
+                        fallbackIcon = Icons.Rounded.MusicNote,
+                        tint = accentColor,
+                        size = 22.dp,
+                        isCircle = false
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (settings.showVisualizer) {
+                        AudioWaveformBars(isPlaying = music.isPlaying, color = accentColor)
+                    } else {
+                        Icon(
+                            imageVector = if (music.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+            ActiveIslandTab.CALL -> {
+                val call = uiState.call
+                if (call != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = null,
+                            tint = Color(0xFF34C759),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = call.callerName,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(80.dp)
+                        )
+                    }
+                    LiveCallTimerText(startTimeMs = call.startTimeMs, color = Color(0xFF34C759))
+                }
+            }
+            ActiveIslandTab.NOTIFICATION -> {
+                val notif = uiState.notification
+                if (notif != null) {
+                    BitmapOrIcon(
+                        bitmap = notif.appIcon,
+                        fallbackIcon = Icons.Rounded.Notifications,
+                        tint = Color(0xFF5E5CE6),
+                        size = 20.dp,
+                        isCircle = true
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = notif.title,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            ActiveIslandTab.BATTERY -> {
+                val bat = uiState.battery
+                if (bat != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryChargingFull,
+                        contentDescription = null,
+                        tint = Color(0xFF30D158),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "${bat.level}%",
+                        color = Color(0xFF30D158),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            ActiveIslandTab.BLUETOOTH -> {
+                val bt = uiState.bluetooth
+                if (bt != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.BluetoothAudio,
+                        contentDescription = null,
+                        tint = Color(0xFF0A84FF),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = bt.deviceName,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            ActiveIslandTab.TIMER -> {
+                val timer = uiState.timer
+                if (timer != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = Color(0xFFFF9F0A),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = formatSeconds(timer.remainingSeconds),
+                        color = Color(0xFFFF9F0A),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ExpandedContent(
+    tab: ActiveIslandTab?,
+    uiState: IslandUiState,
+    accentColor: Color,
+    onOpenSettings: () -> Unit
+) {
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        when (tab) {
+            ActiveIslandTab.MUSIC -> {
+                uiState.music?.let { music ->
+                    ExpandedMusicCard(music = music, accentColor = accentColor)
+                }
+            }
+            ActiveIslandTab.CALL -> {
+                uiState.call?.let { call ->
+                    ExpandedCallCard(call = call)
+                }
+            }
+            ActiveIslandTab.NOTIFICATION -> {
+                uiState.notification?.let { notif ->
+                    ExpandedNotificationCard(notif = notif)
+                }
+            }
+            ActiveIslandTab.TIMER -> {
+                uiState.timer?.let { timer ->
+                    ExpandedTimerCard(timer = timer)
+                }
+            }
+            ActiveIslandTab.BATTERY -> {
+                val bat = uiState.battery
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryChargingFull,
+                        contentDescription = null,
+                        tint = Color(0xFF30D158),
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Charging", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("${bat?.level ?: 100}% Battery", color = Color(0xFF30D158), fontSize = 13.sp)
+                    }
+                }
+            }
+            ActiveIslandTab.BLUETOOTH -> {
+                val bt = uiState.bluetooth
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        imageVector = Icons.Rounded.BluetoothAudio,
+                        contentDescription = null,
+                        tint = Color(0xFF0A84FF),
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(bt?.deviceName ?: "Audio Device", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Connected", color = Color(0xFF0A84FF), fontSize = 13.sp)
+                    }
+                }
+            }
+            null -> {
+                // Quick Hub when idle pill is tapped
+                Column {
+                    Text("Dynamic Island Hub", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Quick utilities & timers", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                }
+            }
+        }
+
+        // Enhanced Quick Utilities Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            QuickChip(
+                icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                label = "Torch",
+                active = uiState.isFlashlightOn,
+                onClick = { IslandRepository.toggleFlashlight(context) }
+            )
+            QuickChip(
+                icon = Icons.Rounded.Timer,
+                label = "1m",
+                active = uiState.timer != null,
+                onClick = { IslandRepository.startQuickTimer(60, "1 Min Timer") }
+            )
+            QuickChip(
+                icon = Icons.Rounded.Timer,
+                label = "5m",
+                active = false,
+                onClick = { IslandRepository.startQuickTimer(300, "5 Min Timer") }
+            )
+            QuickChip(
+                icon = Icons.Rounded.Settings,
+                label = "Setup",
+                active = false,
+                onClick = onOpenSettings
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BitmapOrIcon(
+                bitmap = music.albumArt,
+                fallbackIcon = Icons.Rounded.MusicNote,
+                tint = accentColor,
+                size = 48.dp,
+                isCircle = false
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = music.title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${music.artist} • ${music.appName}",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = { IslandRepository.muteApp(music.packageName) },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsOff,
+                    contentDescription = "Mute App",
+                    tint = Color.White.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (music.durationMs > 0) {
+            val progress = (music.positionMs.toFloat() / music.durationMs.toFloat()).coerceIn(0f, 1f)
+            Slider(
+                value = progress,
+                onValueChange = { frac ->
+                    IslandRepository.onMediaSeekTo?.invoke((frac * music.durationMs).toLong())
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+            )
+        } else {
+            Spacer(Modifier.height(6.dp))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { IslandRepository.onMediaPrevious?.invoke() },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White)
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { IslandRepository.onMediaPlayPause?.invoke() }
+            ) {
+                Icon(
+                    imageVector = if (music.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Play/Pause",
+                    tint = Color.Black,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            IconButton(
+                onClick = { IslandRepository.onMediaNext?.invoke() },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedCallCard(call: CallActivity) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BitmapOrIcon(
+            bitmap = call.avatar,
+            fallbackIcon = Icons.Rounded.Call,
+            tint = Color(0xFF34C759),
+            size = 44.dp,
+            isCircle = true
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = call.callerName,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = call.callerSubtext,
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!call.isIncoming) {
+                    Spacer(Modifier.width(6.dp))
+                    LiveCallTimerText(startTimeMs = call.startTimeMs, color = Color(0xFF34C759))
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        if (call.isIncoming) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF3B30))
+                    .clickable {
+                        sendPendingIntent(call.declineIntent)
+                        IslandRepository.updateCall(null)
+                    }
+            ) {
+                Icon(Icons.Rounded.CallEnd, contentDescription = "Decline", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF34C759))
+                    .clickable {
+                        sendPendingIntent(call.answerIntent ?: call.contentIntent)
+                        IslandRepository.updateCall(call.copy(isIncoming = false, isOngoing = true))
+                    }
+            ) {
+                Icon(Icons.Rounded.Call, contentDescription = "Answer", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF3B30))
+                    .clickable {
+                        sendPendingIntent(call.declineIntent ?: call.contentIntent)
+                        IslandRepository.updateCall(null)
+                    }
+            ) {
+                Icon(Icons.Rounded.CallEnd, contentDescription = "End", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedNotificationCard(notif: NotificationActivity) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BitmapOrIcon(
+                bitmap = notif.appIcon,
+                fallbackIcon = Icons.Rounded.Notifications,
+                tint = Color(0xFF5E5CE6),
+                size = 38.dp,
+                isCircle = true
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = notif.title,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = notif.appName,
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
+            }
+            IconButton(
+                onClick = {
+                    sendPendingIntent(notif.contentIntent)
+                    IslandRepository.setExpanded(false)
+                },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+            IconButton(
+                onClick = { IslandRepository.muteApp(notif.packageName) },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.Rounded.NotificationsOff, contentDescription = "Mute App", tint = Color(0xFFFF9F0A), modifier = Modifier.size(16.dp))
+            }
+            IconButton(
+                onClick = { IslandRepository.dismissCurrentActivity() },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
+            }
+        }
+        if (notif.text.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = notif.text,
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (notif.hasProgress) {
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { (notif.progress.toFloat() / notif.maxProgress.toFloat()).coerceIn(0f, 1f) },
+                color = Color(0xFF0A84FF),
+                trackColor = Color.White.copy(alpha = 0.2f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpandedTimerCard(timer: TimerActivity) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.Timer,
+                contentDescription = null,
+                tint = Color(0xFFFF9F0A),
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(timer.label, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                Text(
+                    text = formatSeconds(timer.remainingSeconds),
+                    color = Color(0xFFFF9F0A),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Row {
+            IconButton(onClick = { IslandRepository.toggleTimerPause() }) {
+                Icon(
+                    imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Pause/Resume",
+                    tint = Color.White
+                )
+            }
+            IconButton(onClick = { IslandRepository.cancelTimer() }) {
+                Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = Color(0xFFFF3B30))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickChip(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) Color.Black else Color.White,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            color = if (active) Color.Black else Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun AudioWaveformBars(isPlaying: Boolean, color: Color) {
+    val transition = rememberInfiniteTransition(label = "wave")
+    val heights = listOf(
+        transition.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(340, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b1"
+        ),
+        transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b2"
+        ),
+        transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(290, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b3"
+        ),
+        transition.animateFloat(
+            initialValue = 0.7f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b4"
+        )
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.height(16.dp)
+    ) {
+        heights.forEach { anim ->
+            val h = if (isPlaying) anim.value else 0.3f
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .fillMaxHeight(h)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BitmapOrIcon(
+    bitmap: Bitmap?,
+    fallbackIcon: ImageVector,
+    tint: Color,
+    size: Dp,
+    isCircle: Boolean
+) {
+    val clipShape = if (isCircle) CircleShape else RoundedCornerShape(8.dp)
+    if (bitmap != null && !bitmap.isRecycled) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(clipShape)
+        )
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(clipShape)
+                .background(tint.copy(alpha = 0.22f))
+        ) {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(size * 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveCallTimerText(startTimeMs: Long, color: Color) {
+    var elapsedSec by remember(startTimeMs) {
+        mutableLongStateOf(((System.currentTimeMillis() - startTimeMs) / 1000L).coerceAtLeast(0L))
+    }
+    LaunchedEffect(startTimeMs) {
+        while (true) {
+            elapsedSec = ((System.currentTimeMillis() - startTimeMs) / 1000L).coerceAtLeast(0L)
+            delay(1000L)
+        }
+    }
+    Text(
+        text = formatSeconds(elapsedSec.toInt()),
+        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+}
+
+private fun formatSeconds(totalSec: Int): String {
+    val m = (totalSec / 60).coerceAtLeast(0)
+    val s = (totalSec % 60).coerceAtLeast(0)
+    return String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+private fun sendPendingIntent(pi: PendingIntent?) {
+    if (pi == null) return
+    try {
+        pi.send()
+    } catch (_: Exception) {
+    }
+}

@@ -1,0 +1,197 @@
+package com.example.dynamicisland
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.service.DynamicIslandOverlayService
+import com.example.dynamicisland.ui.apps.AppMuteScreen
+import com.example.dynamicisland.ui.main.HomeDashboardScreen
+import com.example.dynamicisland.ui.settings.NotchSettingsScreen
+import com.example.dynamicisland.ui.theme.DynamicIslandTheme
+import com.example.dynamicisland.util.NotchDetector
+
+class MainActivity : ComponentActivity() {
+
+    private var hasOverlayPerm by mutableStateOf(false)
+    private var hasNotifAccess by mutableStateOf(false)
+    private var hasPostNotifPerm by mutableStateOf(true)
+
+    private val postNotifLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPostNotifPerm = granted
+        syncServiceState()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        IslandRepository.init(this)
+        enableEdgeToEdge()
+        refreshPermissions()
+
+        setContent {
+            DynamicIslandTheme(darkTheme = true) {
+                DynamicIslandMainScaffold(
+                    hasOverlayPerm = hasOverlayPerm,
+                    hasNotifAccess = hasNotifAccess,
+                    hasPostNotifPerm = hasPostNotifPerm,
+                    onRequestOverlay = { openOverlayPermission() },
+                    onRequestNotifAccess = { openNotificationListenerSettings() },
+                    onRequestPostNotif = { requestPostNotification() },
+                    onToggleService = { enabled -> handleToggleService(enabled) }
+                )
+            }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        window.decorView.post {
+            NotchDetector.detectFromActivity(this)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissions()
+        syncServiceState()
+    }
+
+    private fun refreshPermissions() {
+        hasOverlayPerm = Settings.canDrawOverlays(this)
+        hasNotifAccess = NotificationManagerCompat.getEnabledListenerPackages(this)
+            .contains(packageName)
+        hasPostNotifPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun handleToggleService(enabled: Boolean) {
+        if (enabled && !hasOverlayPerm) {
+            openOverlayPermission()
+            return
+        }
+        IslandRepository.updateSettings { it.copy(serviceEnabled = enabled) }
+        syncServiceState()
+    }
+
+    private fun syncServiceState() {
+        val enabled = IslandRepository.settings.value.serviceEnabled
+        if (enabled && hasOverlayPerm) {
+            DynamicIslandOverlayService.start(this)
+        } else {
+            DynamicIslandOverlayService.stop(this)
+        }
+    }
+
+    private fun openOverlayPermission() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
+        )
+        startActivity(intent)
+    }
+
+    private fun openNotificationListenerSettings() {
+        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    private fun requestPostNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+@Composable
+private fun DynamicIslandMainScaffold(
+    hasOverlayPerm: Boolean,
+    hasNotifAccess: Boolean,
+    hasPostNotifPerm: Boolean,
+    onRequestOverlay: () -> Unit,
+    onRequestNotifAccess: () -> Unit,
+    onRequestPostNotif: () -> Unit,
+    onToggleService: (Boolean) -> Unit
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    Scaffold(
+        containerColor = Color.Black,
+        bottomBar = {
+            NavigationBar(containerColor = Color(0xFF111113)) {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Rounded.Home, contentDescription = "Home") },
+                    label = { Text("Home") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Rounded.NotificationsOff, contentDescription = "Mute Apps") },
+                    label = { Text("Mute Apps") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Rounded.Tune, contentDescription = "Notch & Style") },
+                    label = { Text("Notch & Style") }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (selectedTab) {
+                0 -> HomeDashboardScreen(
+                    hasOverlayPerm = hasOverlayPerm,
+                    hasNotifAccess = hasNotifAccess,
+                    hasPostNotifPerm = hasPostNotifPerm,
+                    onRequestOverlay = onRequestOverlay,
+                    onRequestNotifAccess = onRequestNotifAccess,
+                    onRequestPostNotif = onRequestPostNotif,
+                    onToggleService = onToggleService
+                )
+                1 -> AppMuteScreen()
+                2 -> NotchSettingsScreen()
+            }
+        }
+    }
+}

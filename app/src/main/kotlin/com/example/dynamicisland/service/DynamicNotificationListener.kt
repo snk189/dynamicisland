@@ -1,0 +1,371 @@
+package com.example.dynamicisland.service
+
+import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Build
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.model.CallActivity
+import com.example.dynamicisland.model.MusicActivity
+import com.example.dynamicisland.model.NotificationActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class DynamicNotificationListener : NotificationListenerService() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var mediaSessionManager: MediaSessionManager? = null
+    private var activeController: MediaController? = null
+    private var positionTickerJob: Job? = null
+
+    private val listenerComponent by lazy {
+        ComponentName(this, DynamicNotificationListener::class.java)
+    }
+
+    private val sessionsChangedListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            updateActiveMediaController(controllers.orEmpty())
+        }
+
+    private val controllerCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            publishCurrentMedia()
+        }
+
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            publishCurrentMedia()
+        }
+
+        override fun onSessionDestroyed() {
+            activeController = null
+            IslandRepository.updateMusic(null)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        IslandRepository.init(this)
+        wireRepositoryCallbacks()
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        IslandRepository.init(this)
+        wireRepositoryCallbacks()
+        initMediaSessionTracking()
+        scanExistingNotifications()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        positionTickerJob?.cancel()
+        try {
+            activeController?.unregisterCallback(controllerCallback)
+            mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        scope.cancel()
+        try {
+            activeController?.unregisterCallback(controllerCallback)
+            mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun wireRepositoryCallbacks() {
+        IslandRepository.onMediaPlayPause = {
+            val ctrl = activeController
+            if (ctrl != null) {
+                val state = ctrl.playbackState?.state
+                if (state == PlaybackState.STATE_PLAYING) {
+                    ctrl.transportControls.pause()
+                } else {
+                    ctrl.transportControls.play()
+                }
+            } else {
+                // Toggle simulated music if active
+                val sim = IslandRepository.uiState.value.music
+                if (sim != null) {
+                    IslandRepository.updateMusic(sim.copy(isPlaying = !sim.isPlaying))
+                }
+            }
+        }
+        IslandRepository.onMediaNext = {
+            activeController?.transportControls?.skipToNext()
+        }
+        IslandRepository.onMediaPrevious = {
+            activeController?.transportControls?.skipToPrevious()
+        }
+        IslandRepository.onMediaSeekTo = { posMs ->
+            activeController?.transportControls?.seekTo(posMs)
+        }
+        IslandRepository.onOpenApp = { pkg ->
+            try {
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launch)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun initMediaSessionTracking() {
+        try {
+            val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            mediaSessionManager = msm
+            msm.addOnActiveSessionsChangedListener(sessionsChangedListener, listenerComponent)
+            updateActiveMediaController(msm.getActiveSessions(listenerComponent))
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun updateActiveMediaController(controllers: List<MediaController>) {
+        val eligible = controllers.filter { !IslandRepository.isAppMuted(it.packageName) }
+        val preferred = eligible.firstOrNull {
+            it.playbackState?.state == PlaybackState.STATE_PLAYING
+        } ?: eligible.firstOrNull()
+
+        if (preferred?.sessionToken == activeController?.sessionToken) {
+            publishCurrentMedia()
+            return
+        }
+
+        try {
+            activeController?.unregisterCallback(controllerCallback)
+        } catch (_: Exception) {
+        }
+        activeController = preferred
+        if (preferred != null) {
+            try {
+                preferred.registerCallback(controllerCallback)
+            } catch (_: Exception) {
+            }
+            publishCurrentMedia()
+        } else {
+            positionTickerJob?.cancel()
+            IslandRepository.updateMusic(null)
+        }
+    }
+
+    private fun publishCurrentMedia() {
+        val ctrl = activeController ?: return
+        if (IslandRepository.isAppMuted(ctrl.packageName)) {
+            IslandRepository.updateMusic(null)
+            return
+        }
+
+        val state = ctrl.playbackState
+        val meta = ctrl.metadata
+        val playbackCode = state?.state ?: PlaybackState.STATE_NONE
+        if (playbackCode == PlaybackState.STATE_STOPPED || playbackCode == PlaybackState.STATE_NONE) {
+            positionTickerJob?.cancel()
+            IslandRepository.updateMusic(null)
+            return
+        }
+
+        val isPlaying = playbackCode == PlaybackState.STATE_PLAYING
+        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: "Playing Media"
+        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+            ?: getAppLabel(ctrl.packageName)
+        val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        val position = state?.position ?: 0L
+        val accent = IslandRepository.extractAccentColor(art)
+
+        IslandRepository.updateMusic(
+            MusicActivity(
+                packageName = ctrl.packageName,
+                appName = getAppLabel(ctrl.packageName),
+                title = title,
+                artist = artist,
+                albumArt = art,
+                isPlaying = isPlaying,
+                durationMs = duration.coerceAtLeast(0L),
+                positionMs = position.coerceIn(0L, duration.coerceAtLeast(1L)),
+                accentColor = accent
+            )
+        )
+
+        if (isPlaying && duration > 0L) {
+            startPositionTicker()
+        } else {
+            positionTickerJob?.cancel()
+        }
+    }
+
+    private fun startPositionTicker() {
+        if (positionTickerJob?.isActive == true) return
+        positionTickerJob = scope.launch {
+            while (true) {
+                delay(1000L)
+                val ctrl = activeController ?: break
+                val st = ctrl.playbackState ?: break
+                if (st.state != PlaybackState.STATE_PLAYING) break
+                val current = IslandRepository.uiState.value.music ?: break
+                val nextPos = (current.positionMs + 1000L).coerceAtMost(current.durationMs.coerceAtLeast(1L))
+                IslandRepository.updateMusic(current.copy(positionMs = nextPos))
+            }
+        }
+    }
+
+    private fun scanExistingNotifications() {
+        try {
+            activeNotifications?.forEach { sbn ->
+                handlePostedNotification(sbn)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        handlePostedNotification(sbn)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        IslandRepository.removeNotificationByKey(sbn.key)
+    }
+
+    private fun handlePostedNotification(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName
+        if (pkg == packageName) return
+        if (IslandRepository.isAppMuted(pkg)) return
+
+        val notification = sbn.notification ?: return
+        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+
+        val extras = notification.extras
+        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+
+        // 1. Detect Calls (Incoming / Ongoing)
+        val isCallCategory = notification.category == Notification.CATEGORY_CALL
+        val isCallStyle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            extras?.getString(Notification.EXTRA_TEMPLATE)?.contains("CallStyle") == true
+
+        if (isCallCategory || isCallStyle) {
+            val actions = notification.actions.orEmpty()
+            val answerAction = actions.firstOrNull { act ->
+                val label = act.title?.toString()?.lowercase().orEmpty()
+                label.contains("answer") || label.contains("accept") || label.contains("pick")
+            }
+            val declineAction = actions.firstOrNull { act ->
+                val label = act.title?.toString()?.lowercase().orEmpty()
+                label.contains("decline") || label.contains("reject") ||
+                    label.contains("hang") || label.contains("end") || label.contains("dismiss")
+            }
+            val isIncoming = answerAction != null ||
+                text.lowercase().contains("incoming") ||
+                text.lowercase().contains("ringing")
+
+            IslandRepository.updateCall(
+                CallActivity(
+                    key = sbn.key,
+                    packageName = pkg,
+                    callerName = title.ifBlank { getAppLabel(pkg) },
+                    callerSubtext = text.ifBlank { if (isIncoming) "Incoming Call" else "Ongoing Call" },
+                    isIncoming = isIncoming,
+                    isOngoing = !isIncoming,
+                    avatar = extractAppIcon(pkg),
+                    answerIntent = answerAction?.actionIntent,
+                    declineIntent = declineAction?.actionIntent,
+                    contentIntent = notification.contentIntent
+                )
+            )
+            return
+        }
+
+        // Ignore media transport notifications since MediaSessionManager handles them cleanly
+        if (notification.category == Notification.CATEGORY_TRANSPORT ||
+            extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+        ) {
+            return
+        }
+
+        if (title.isBlank() && text.isBlank()) return
+
+        val progressMax = extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0
+        val progress = extras?.getInt(Notification.EXTRA_PROGRESS, 0) ?: 0
+        val hasProgress = progressMax > 0 && (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+
+        // Skip silent ongoing background service notifications unless they show active progress
+        if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 && !hasProgress) {
+            return
+        }
+
+        IslandRepository.updateNotification(
+            NotificationActivity(
+                key = sbn.key,
+                packageName = pkg,
+                appName = getAppLabel(pkg),
+                title = title.ifBlank { getAppLabel(pkg) },
+                text = text,
+                appIcon = extractAppIcon(pkg),
+                timestamp = sbn.postTime,
+                hasProgress = hasProgress,
+                progress = progress,
+                maxProgress = progressMax.coerceAtLeast(1),
+                contentIntent = notification.contentIntent
+            )
+        )
+    }
+
+    private fun getAppLabel(pkg: String): String {
+        return try {
+            val ai = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(ai).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            pkg.substringAfterLast('.')
+        }
+    }
+
+    private fun extractAppIcon(pkg: String): Bitmap? {
+        return try {
+            val drawable = packageManager.getApplicationIcon(pkg)
+            drawableToBitmap(drawable, 96)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            return Bitmap.createScaledBitmap(drawable.bitmap, sizePx, sizePx, true)
+        }
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        return bitmap
+    }
+}
