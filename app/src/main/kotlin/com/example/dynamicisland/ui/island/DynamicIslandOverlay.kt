@@ -163,25 +163,25 @@ fun DynamicIslandOverlay() {
         }
     }
 
-    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(28.dp, 64.dp)
-    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(24.dp, 34.dp)
+    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(24.dp, 48.dp)
+    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(20.dp, 30.dp)
 
     val targetWidth: Dp = when (mode) {
         IslandDisplayMode.HIDDEN -> 0.dp
-        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 18.dp) * settings.widthScale
-        IslandDisplayMode.COMPACT -> 212.dp * settings.widthScale
-        IslandDisplayMode.EXPANDED -> 352.dp
+        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 4.dp) * settings.widthScale
+        IslandDisplayMode.COMPACT -> 204.dp * settings.widthScale
+        IslandDisplayMode.EXPANDED -> 346.dp
     }
 
     val targetHeight: Dp = when (mode) {
         IslandDisplayMode.HIDDEN -> 0.dp
         IslandDisplayMode.IDLE_PILL -> notchHeightDp * settings.heightScale
-        IslandDisplayMode.COMPACT -> (notchHeightDp.coerceAtLeast(34.dp)) * settings.heightScale
+        IslandDisplayMode.COMPACT -> (notchHeightDp.coerceAtLeast(32.dp)) * settings.heightScale
         IslandDisplayMode.EXPANDED -> when (primaryTab) {
-            ActiveIslandTab.MUSIC -> 216.dp
-            ActiveIslandTab.CALL -> 172.dp
-            ActiveIslandTab.NOTIFICATION -> 174.dp
-            else -> 164.dp
+            ActiveIslandTab.MUSIC -> 196.dp
+            ActiveIslandTab.CALL -> 158.dp
+            ActiveIslandTab.NOTIFICATION -> 164.dp
+            else -> 152.dp
         }
     }
 
@@ -260,8 +260,10 @@ fun DynamicIslandOverlay() {
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
             .padding(
-                horizontal = if (mode == IslandDisplayMode.IDLE_PILL) 14.dp else 4.dp,
-                vertical = if (mode == IslandDisplayMode.IDLE_PILL) 6.dp else 0.dp
+                start = if (mode == IslandDisplayMode.IDLE_PILL) 20.dp else 4.dp,
+                end = if (mode == IslandDisplayMode.IDLE_PILL) 20.dp else 4.dp,
+                top = if (mode == IslandDisplayMode.EXPANDED) 10.dp else if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp,
+                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp
             )
             .then(
                 if (mode == IslandDisplayMode.COMPACT) {
