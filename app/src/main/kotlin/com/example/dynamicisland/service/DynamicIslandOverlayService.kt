@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -18,6 +20,7 @@ import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -34,7 +37,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class DynamicIslandOverlayService : Service() {
@@ -110,6 +115,42 @@ class DynamicIslandOverlayService : Service() {
         setupOverlayView()
         registerSystemEvents()
         observePositionChanges()
+        observeForegroundMutedApps()
+    }
+
+    private fun observeForegroundMutedApps() {
+        serviceScope.launch {
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return@launch
+            var lastForegroundPkg: String? = null
+            while (isActive) {
+                val muted = IslandRepository.settings.value.mutedPackages
+                if (muted.isEmpty()) {
+                    IslandRepository.setHiddenForForegroundApp(false)
+                    composeView?.visibility = View.VISIBLE
+                    delay(1500L)
+                    continue
+                }
+                try {
+                    val now = System.currentTimeMillis()
+                    val events = usm.queryEvents(now - 5000L, now)
+                    val event = UsageEvents.Event()
+                    while (events.hasNextEvent()) {
+                        events.getNextEvent(event)
+                        @Suppress("DEPRECATION")
+                        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                            event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                        ) {
+                            lastForegroundPkg = event.packageName
+                        }
+                    }
+                    val shouldHide = lastForegroundPkg != null && muted.contains(lastForegroundPkg)
+                    IslandRepository.setHiddenForForegroundApp(shouldHide)
+                    composeView?.visibility = if (shouldHide) View.GONE else View.VISIBLE
+                } catch (_: Exception) {
+                }
+                delay(700L)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -42,6 +42,7 @@ object IslandRepository {
     private var prefs: SharedPreferences? = null
     private var timerJob: Job? = null
     private var transientJob: Job? = null
+    private var pausedMusicJob: Job? = null
 
     private val _settings = MutableStateFlow(IslandSettings())
     val settings: StateFlow<IslandSettings> = _settings.asStateFlow()
@@ -195,7 +196,31 @@ object IslandRepository {
 
     fun updateMusic(music: MusicActivity?) {
         if (music != null && isAppMuted(music.packageName)) return
+        pausedMusicJob?.cancel()
         _uiState.update { it.copy(music = music) }
+        if (music != null && !music.isPlaying) {
+            pausedMusicJob = scope.launch {
+                delay(10_000L)
+                _uiState.update { state ->
+                    if (state.music?.isPlaying == false && !state.isExpanded) {
+                        state.copy(music = null, selectedTab = null)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    fun setHiddenForForegroundApp(hidden: Boolean) {
+        if (_uiState.value.isHiddenForForegroundApp != hidden) {
+            _uiState.update {
+                it.copy(
+                    isHiddenForForegroundApp = hidden,
+                    isExpanded = if (hidden) false else it.isExpanded
+                )
+            }
+        }
     }
 
     fun updateCall(call: CallActivity?) {
@@ -379,14 +404,17 @@ object IslandRepository {
         }
     }
 
-    fun toggleCallMute(context: Context) {
+    fun toggleCallMute(context: Context, call: CallActivity? = null) {
+        val next = !_uiState.value.isCallMuted
+        _uiState.update { it.copy(isCallMuted = next) }
+        try {
+            call?.muteIntent?.send()
+        } catch (_: Exception) {
+        }
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val next = !am.isMicrophoneMute
             am.isMicrophoneMute = next
-            _uiState.update { it.copy(isCallMuted = next) }
         } catch (_: Exception) {
-            _uiState.update { it.copy(isCallMuted = !it.isCallMuted) }
         }
     }
 

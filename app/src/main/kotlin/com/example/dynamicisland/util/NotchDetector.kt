@@ -71,7 +71,7 @@ object NotchDetector {
             return NotchGeometry(
                 detected = true,
                 centerX = topRect.centerX(),
-                topY = (topRect.bottom + (2 * density).toInt()).coerceAtLeast((8 * density).toInt()),
+                topY = topRect.top.coerceAtLeast(0),
                 width = topRect.width().coerceAtLeast((28 * density).toInt()),
                 height = topRect.height().coerceAtLeast((24 * density).toInt()),
                 screenWidth = screenW,

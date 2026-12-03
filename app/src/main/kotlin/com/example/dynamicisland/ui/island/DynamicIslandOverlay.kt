@@ -117,8 +117,14 @@ fun DynamicIslandOverlay() {
     val primaryTab = uiState.primaryTab(settings)
     val secondaryTab = uiState.secondaryTab(primaryTab, settings)
 
+    if (uiState.isHiddenForForegroundApp) return
+
+    val canEnlarge = primaryTab == ActiveIslandTab.MUSIC ||
+        primaryTab == ActiveIslandTab.CALL ||
+        primaryTab == null
+
     val mode = when {
-        uiState.isExpanded -> IslandDisplayMode.EXPANDED
+        uiState.isExpanded && canEnlarge -> IslandDisplayMode.EXPANDED
         primaryTab != null -> IslandDisplayMode.COMPACT
         settings.alwaysShowIdlePill -> IslandDisplayMode.IDLE_PILL
         else -> IslandDisplayMode.HIDDEN
@@ -134,13 +140,13 @@ fun DynamicIslandOverlay() {
         }
     }
 
-    val notchWidthDp = with(density) { notch.width.toDp() }.coerceAtLeast(88.dp)
-    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(26.dp, 38.dp)
+    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(28.dp, 64.dp)
+    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(24.dp, 34.dp)
 
     val targetWidth: Dp = when (mode) {
         IslandDisplayMode.HIDDEN -> 0.dp
-        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 24.dp) * settings.widthScale
-        IslandDisplayMode.COMPACT -> 228.dp * settings.widthScale
+        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 18.dp) * settings.widthScale
+        IslandDisplayMode.COMPACT -> 212.dp * settings.widthScale
         IslandDisplayMode.EXPANDED -> 352.dp
     }
 
@@ -197,7 +203,35 @@ fun DynamicIslandOverlay() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
-        modifier = Modifier.padding(horizontal = 4.dp)
+        modifier = Modifier
+            .padding(
+                horizontal = if (mode == IslandDisplayMode.IDLE_PILL) 14.dp else 4.dp,
+                vertical = if (mode == IslandDisplayMode.IDLE_PILL) 6.dp else 0.dp
+            )
+            .pointerInput(uiState.isExpanded, canEnlarge, settings.doubleTapAction, settings.longPressAction) {
+                detectTapGestures(
+                    onTap = {
+                        if (settings.hapticFeedback) {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        }
+                        if (canEnlarge) {
+                            IslandRepository.setExpanded(!uiState.isExpanded)
+                        }
+                    },
+                    onDoubleTap = {
+                        if (settings.hapticFeedback) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        IslandRepository.executeGestureAction(context, settings.doubleTapAction)
+                    },
+                    onLongPress = {
+                        if (settings.hapticFeedback) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        IslandRepository.executeGestureAction(context, settings.longPressAction)
+                    }
+                )
+            }
     ) {
         Box(
             modifier = Modifier
@@ -776,7 +810,7 @@ private fun ExpandedCallCard(call: CallActivity) {
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(if (uiState.isCallMuted) Color.White else Color.White.copy(alpha = 0.16f))
-                    .clickable { IslandRepository.toggleCallMute(context) }
+                    .clickable { IslandRepository.toggleCallMute(context, call) }
             ) {
                 Icon(
                     imageVector = if (uiState.isCallMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,

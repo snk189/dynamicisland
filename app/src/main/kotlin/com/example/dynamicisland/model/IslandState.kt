@@ -72,6 +72,7 @@ data class CallActivity(
     val avatar: Bitmap? = null,
     val answerIntent: PendingIntent? = null,
     val declineIntent: PendingIntent? = null,
+    val muteIntent: PendingIntent? = null,
     val contentIntent: PendingIntent? = null
 )
 
@@ -117,7 +118,7 @@ data class IslandSettings(
     val widthScale: Float = 1.0f,
     val heightScale: Float = 1.0f,
     val themeStyle: IslandThemeStyle = IslandThemeStyle.ADAPTIVE_GLOW,
-    val autoCollapseSeconds: Int = 6,
+    val autoCollapseSeconds: Int = 5,
     val hapticFeedback: Boolean = true,
     val showVisualizer: Boolean = true,
     val showMusicPill: Boolean = true,
@@ -144,7 +145,8 @@ data class IslandUiState(
     val isFlashlightOn: Boolean = false,
     val isCallMuted: Boolean = false,
     val isCallSpeaker: Boolean = false,
-    val isDndOn: Boolean = false
+    val isDndOn: Boolean = false,
+    val isHiddenForForegroundApp: Boolean = false
 ) {
     fun primaryTab(settings: IslandSettings): ActiveIslandTab? {
         if (selectedTab != null && isTabActive(selectedTab, settings)) return selectedTab

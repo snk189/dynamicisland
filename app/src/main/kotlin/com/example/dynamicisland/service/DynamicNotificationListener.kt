@@ -284,6 +284,10 @@ class DynamicNotificationListener : NotificationListenerService() {
                 label.contains("decline") || label.contains("reject") ||
                     label.contains("hang") || label.contains("end") || label.contains("dismiss")
             }
+            val muteAction = actions.firstOrNull { act ->
+                val label = act.title?.toString()?.lowercase().orEmpty()
+                label.contains("mute")
+            }
             val isIncoming = answerAction != null ||
                 text.lowercase().contains("incoming") ||
                 text.lowercase().contains("ringing")
@@ -299,6 +303,7 @@ class DynamicNotificationListener : NotificationListenerService() {
                     avatar = extractAppIcon(pkg),
                     answerIntent = answerAction?.actionIntent,
                     declineIntent = declineAction?.actionIntent,
+                    muteIntent = muteAction?.actionIntent,
                     contentIntent = notification.contentIntent
                 )
             )

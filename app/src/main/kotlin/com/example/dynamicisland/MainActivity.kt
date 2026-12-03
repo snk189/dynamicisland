@@ -1,11 +1,14 @@
 package com.example.dynamicisland
 
 import android.Manifest
+import android.app.AppOpsManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -46,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var hasOverlayPerm by mutableStateOf(false)
     private var hasNotifAccess by mutableStateOf(false)
     private var hasPostNotifPerm by mutableStateOf(true)
+    private var hasUsageAccess by mutableStateOf(false)
 
     private val postNotifLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -66,9 +70,11 @@ class MainActivity : ComponentActivity() {
                     hasOverlayPerm = hasOverlayPerm,
                     hasNotifAccess = hasNotifAccess,
                     hasPostNotifPerm = hasPostNotifPerm,
+                    hasUsageAccess = hasUsageAccess,
                     onRequestOverlay = { openOverlayPermission() },
                     onRequestNotifAccess = { openNotificationListenerSettings() },
                     onRequestPostNotif = { requestPostNotification() },
+                    onRequestUsageAccess = { openUsageAccessSettings() },
                     onToggleService = { enabled -> handleToggleService(enabled) }
                 )
             }
@@ -98,6 +104,22 @@ class MainActivity : ComponentActivity() {
         } else {
             true
         }
+        hasUsageAccess = checkUsageStatsPermission()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun checkUsageStatsPermission(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        } else {
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun openUsageAccessSettings() {
+        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
 
     private fun handleToggleService(enabled: Boolean) {
@@ -142,9 +164,11 @@ private fun DynamicIslandMainScaffold(
     hasOverlayPerm: Boolean,
     hasNotifAccess: Boolean,
     hasPostNotifPerm: Boolean,
+    hasUsageAccess: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotifAccess: () -> Unit,
     onRequestPostNotif: () -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onToggleService: (Boolean) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -184,9 +208,11 @@ private fun DynamicIslandMainScaffold(
                     hasOverlayPerm = hasOverlayPerm,
                     hasNotifAccess = hasNotifAccess,
                     hasPostNotifPerm = hasPostNotifPerm,
+                    hasUsageAccess = hasUsageAccess,
                     onRequestOverlay = onRequestOverlay,
                     onRequestNotifAccess = onRequestNotifAccess,
                     onRequestPostNotif = onRequestPostNotif,
+                    onRequestUsageAccess = onRequestUsageAccess,
                     onToggleService = onToggleService
                 )
                 1 -> AppMuteScreen()

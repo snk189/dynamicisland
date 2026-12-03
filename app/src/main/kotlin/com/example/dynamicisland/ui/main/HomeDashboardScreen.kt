@@ -74,9 +74,11 @@ fun HomeDashboardScreen(
     hasOverlayPerm: Boolean,
     hasNotifAccess: Boolean,
     hasPostNotifPerm: Boolean,
+    hasUsageAccess: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotifAccess: () -> Unit,
     onRequestPostNotif: () -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onToggleService: (Boolean) -> Unit
 ) {
     val settings by IslandRepository.settings.collectAsState()
@@ -182,6 +184,13 @@ fun HomeDashboardScreen(
                     subtitle = "Keeps the overlay running reliably",
                     granted = hasPostNotifPerm,
                     onGrant = onRequestPostNotif
+                )
+
+                PermissionRow(
+                    title = "Usage Access (Hide in Muted Apps)",
+                    subtitle = "Hides the island when a muted app is open",
+                    granted = hasUsageAccess,
+                    onGrant = onRequestUsageAccess
                 )
             }
         }
