@@ -1,12 +1,10 @@
 package com.example.dynamicisland.ui.automation
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,27 +13,41 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -47,22 +59,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.dynamicisland.automation.AutomationAction
 import com.example.dynamicisland.automation.AutomationStep
 import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.automation.PhoneAutomation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private data class AppEntry(val name: String, val packageName: String)
 
 @Composable
 fun AutomationScreen() {
     val context = LocalContext.current
     val automations by AutomationStore.automations.collectAsState()
-    var isCreating by remember { mutableStateOf(false) }
-    var editingAutomation by remember { mutableStateOf<PhoneAutomation?>(null) }
+    var isEditing by remember { mutableStateOf(false) }
+    var editingTarget by remember { mutableStateOf<PhoneAutomation?>(null) }
+
+    if (isEditing) {
+        FullScreenAutomationEditor(
+            initial = editingTarget,
+            onBack = {
+                isEditing = false
+                editingTarget = null
+            },
+            onSave = { saved ->
+                if (editingTarget != null) {
+                    AutomationStore.updateAutomation(saved)
+                } else {
+                    AutomationStore.addAutomation(saved)
+                }
+                isEditing = false
+                editingTarget = null
+            }
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -85,8 +120,8 @@ fun AutomationScreen() {
 
         Button(
             onClick = {
-                editingAutomation = null
-                isCreating = true
+                editingTarget = null
+                isEditing = true
             },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
             modifier = Modifier.fillMaxWidth()
@@ -137,8 +172,8 @@ fun AutomationScreen() {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Run", tint = Color(0xFF34C759))
                         }
                         IconButton(onClick = {
-                            editingAutomation = auto
-                            isCreating = false
+                            editingTarget = auto
+                            isEditing = true
                         }) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = Color.White.copy(alpha = 0.8f))
                         }
@@ -150,187 +185,299 @@ fun AutomationScreen() {
             }
         }
     }
-
-    if (isCreating || editingAutomation != null) {
-        AutomationEditorDialog(
-            initial = editingAutomation,
-            onDismiss = {
-                isCreating = false
-                editingAutomation = null
-            },
-            onSave = { auto ->
-                if (editingAutomation != null) {
-                    AutomationStore.updateAutomation(auto)
-                } else {
-                    AutomationStore.addAutomation(auto)
-                }
-                isCreating = false
-                editingAutomation = null
-            }
-        )
-    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AutomationEditorDialog(
+private fun FullScreenAutomationEditor(
     initial: PhoneAutomation?,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onSave: (PhoneAutomation) -> Unit
 ) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var selectedAction by remember { mutableStateOf(AutomationAction.OPEN_APP) }
-    var searchText by remember { mutableStateOf("") }
-    var typeText by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var name by remember { mutableStateOf(initial?.name ?: "New Automation") }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var appsList by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+
     val steps = remember {
         mutableStateListOf<AutomationStep>().apply {
-            if (initial != null) addAll(initial.steps)
+            if (initial != null && initial.steps.isNotEmpty()) {
+                addAll(initial.steps)
+            } else {
+                add(AutomationStep(AutomationAction.OPEN_APP))
+            }
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = Color(0xFF141416),
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (initial != null) "Edit Automation" else "New Automation",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
-                    }
-                }
+    LaunchedEffect(Unit) {
+        appsList = withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            pm.queryIntentActivities(intent, 0)
+                .map { AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+                .distinctBy { it.packageName }
+                .sortedBy { it.name.lowercase() }
+        }
+    }
 
+    if (showRenameDialog) {
+        var tempName by remember { mutableStateOf(name) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename Automation") },
+            text = {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Automation Name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    value = tempName,
+                    onValueChange = { tempName = it },
+                    singleLine = true
                 )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (tempName.isNotBlank()) name = tempName.trim()
+                    showRenameDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Scaffold(
+        containerColor = Color.Black,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF111113),
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                ),
+                title = { Text(name, maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showRenameDialog = true }) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Rename")
+                    }
+                    IconButton(
+                        enabled = steps.isNotEmpty(),
+                        onClick = {
+                            onSave(
+                                PhoneAutomation(
+                                    id = initial?.id ?: UUID.randomUUID().toString(),
+                                    name = name.ifBlank { "Custom Automation" },
+                                    description = "${steps.size} step(s)",
+                                    steps = steps.toList()
+                                )
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = "Save", tint = Color(0xFF34C759))
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            BottomAppBar(containerColor = Color(0xFF111113)) {
+                Button(
+                    onClick = { steps.add(AutomationStep(AutomationAction.CLICK_TEXT)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add Step")
+                }
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { Spacer(Modifier.height(4.dp)) }
+            itemsIndexed(steps) { idx, step ->
+                AutomationStepCard(
+                    stepNumber = idx + 1,
+                    step = step,
+                    appsList = appsList,
+                    canMoveUp = idx > 0,
+                    canMoveDown = idx < steps.size - 1,
+                    onUpdate = { updated -> steps[idx] = updated },
+                    onDelete = { steps.removeAt(idx) },
+                    onMoveUp = {
+                        val s = steps.removeAt(idx)
+                        steps.add(idx - 1, s)
+                    },
+                    onMoveDown = {
+                        val s = steps.removeAt(idx)
+                        steps.add(idx + 1, s)
+                    }
+                )
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AutomationStepCard(
+    stepNumber: Int,
+    step: AutomationStep,
+    appsList: List<AppEntry>,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onUpdate: (AutomationStep) -> Unit,
+    onDelete: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    var actionExpanded by remember { mutableStateOf(false) }
+    var appExpanded by remember { mutableStateOf(false) }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF161618)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Step $stepNumber",
+                    color = Color(0xFF0A84FF),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move Up", tint = if (canMoveUp) Color.White else Color.Gray)
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move Down", tint = if (canMoveDown) Color.White else Color.Gray)
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete Step", tint = Color(0xFFFF3B30))
+                }
+            }
+
+            // Action Selector Dropdown
+            ExposedDropdownMenuBox(
+                expanded = actionExpanded,
+                onExpandedChange = { actionExpanded = !actionExpanded }
+            ) {
+                OutlinedTextField(
+                    value = step.action.label,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Action") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = actionExpanded) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(
+                    expanded = actionExpanded,
+                    onDismissRequest = { actionExpanded = false }
+                ) {
                     AutomationAction.entries.forEach { act ->
-                        FilterChip(
-                            selected = selectedAction == act,
-                            onClick = { selectedAction = act },
-                            label = { Text(act.label, fontSize = 11.sp) }
+                        DropdownMenuItem(
+                            text = { Text(act.label) },
+                            onClick = {
+                                onUpdate(step.copy(action = act))
+                                actionExpanded = false
+                            }
                         )
                     }
                 }
+            }
 
-                if (selectedAction == AutomationAction.OPEN_APP ||
-                    selectedAction == AutomationAction.CLICK_TEXT ||
-                    selectedAction == AutomationAction.TYPE_TEXT ||
-                    selectedAction == AutomationAction.SCROLL_TO_TEXT
+            // Context-specific inputs
+            if (step.action == AutomationAction.OPEN_APP) {
+                val selectedAppName = appsList.firstOrNull { it.packageName == step.searchText }?.name
+                    ?: step.searchText.ifBlank { "Select App" }
+                ExposedDropdownMenuBox(
+                    expanded = appExpanded,
+                    onExpandedChange = { appExpanded = !appExpanded }
                 ) {
                     OutlinedTextField(
-                        value = searchText,
-                        onValueChange = { searchText = it },
-                        label = {
-                            Text(
-                                if (selectedAction == AutomationAction.OPEN_APP) "Package Name (e.g. com.whatsapp)"
-                                else "Target UI Text"
-                            )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        value = selectedAppName,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Target App") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
-                }
-
-                if (selectedAction == AutomationAction.TYPE_TEXT) {
-                    OutlinedTextField(
-                        value = typeText,
-                        onValueChange = { typeText = it },
-                        label = { Text("Text to Type") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        steps.add(
-                            AutomationStep(
-                                action = selectedAction,
-                                searchText = searchText.trim(),
-                                typeText = typeText
+                    ExposedDropdownMenu(
+                        expanded = appExpanded,
+                        onDismissRequest = { appExpanded = false }
+                    ) {
+                        appsList.forEach { app ->
+                            DropdownMenuItem(
+                                text = { Text(app.name) },
+                                onClick = {
+                                    onUpdate(step.copy(searchText = app.packageName))
+                                    appExpanded = false
+                                }
                             )
-                        )
-                        searchText = ""
-                        typeText = ""
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Add Step (${steps.size})")
-                }
-
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(steps.indices.toList()) { idx ->
-                        val s = steps[idx]
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${idx + 1}. ${s.action.label} ${s.searchText}".trim(),
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 13.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { steps.removeAt(idx) },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Remove step", tint = Color(0xFFFF3B30), modifier = Modifier.size(16.dp))
-                            }
                         }
                     }
                 }
-
-                Button(
-                    enabled = steps.isNotEmpty(),
-                    onClick = {
-                        onSave(
-                            PhoneAutomation(
-                                id = initial?.id ?: UUID.randomUUID().toString(),
-                                name = name.ifBlank { "Custom Automation" },
-                                description = "${steps.size} step(s)",
-                                steps = steps.toList()
-                            )
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
+            } else if (step.action == AutomationAction.CLICK_TEXT ||
+                step.action == AutomationAction.TYPE_TEXT ||
+                step.action == AutomationAction.SCROLL_TO_TEXT
+            ) {
+                OutlinedTextField(
+                    value = step.searchText,
+                    onValueChange = { onUpdate(step.copy(searchText = it)) },
+                    label = { Text("Target UI Text") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (initial != null) "Update Automation" else "Save Automation")
-                }
+                )
             }
+
+            if (step.action == AutomationAction.TYPE_TEXT) {
+                OutlinedTextField(
+                    value = step.typeText,
+                    onValueChange = { onUpdate(step.copy(typeText = it)) },
+                    label = { Text("Text to Type") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            OutlinedTextField(
+                value = step.delayMs.toString(),
+                onValueChange = { raw ->
+                    val parsed = raw.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                    onUpdate(step.copy(delayMs = parsed))
+                },
+                label = { Text("Delay After (ms)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
