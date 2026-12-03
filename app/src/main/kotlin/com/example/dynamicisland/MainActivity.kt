@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Tune
@@ -40,9 +41,11 @@ import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.service.DynamicAccessibilityService
 import com.example.dynamicisland.service.DynamicIslandOverlayService
 import com.example.dynamicisland.ui.apps.AppMuteScreen
+import com.example.dynamicisland.ui.gestures.GestureManagerScreen
 import com.example.dynamicisland.ui.main.HomeDashboardScreen
 import com.example.dynamicisland.ui.settings.NotchSettingsScreen
 import com.example.dynamicisland.ui.theme.DynamicIslandTheme
+import com.example.dynamicisland.util.GestureStore
 import com.example.dynamicisland.util.NotchDetector
 
 class MainActivity : ComponentActivity() {
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         IslandRepository.init(this)
+        GestureStore.init(this)
         enableEdgeToEdge()
         refreshPermissions()
 
@@ -197,14 +201,20 @@ private fun DynamicIslandMainScaffold(
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.NotificationsOff, contentDescription = "Mute Apps") },
-                    label = { Text("Mute Apps") }
+                    icon = { Icon(Icons.Rounded.Draw, contentDescription = "Gestures") },
+                    label = { Text("Gestures") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Rounded.NotificationsOff, contentDescription = "Mute Apps") },
+                    label = { Text("Mute Apps") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = "Notch & Style") },
-                    label = { Text("Notch & Style") }
+                    label = { Text("Style") }
                 )
             }
         }
@@ -228,8 +238,9 @@ private fun DynamicIslandMainScaffold(
                     onRequestAccessibility = onRequestAccessibility,
                     onToggleService = onToggleService
                 )
-                1 -> AppMuteScreen()
-                2 -> NotchSettingsScreen()
+                1 -> GestureManagerScreen()
+                2 -> AppMuteScreen()
+                3 -> NotchSettingsScreen()
             }
         }
     }

@@ -151,6 +151,40 @@ fun HomeDashboardScreen(
             }
         }
 
+        // Notification Opt-In Card
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF161618))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Show App Notifications",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Off by default (only Music & Calls show unless enabled)",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = settings.showNotificationPill,
+                    onCheckedChange = { v ->
+                        IslandRepository.updateSettings { it.copy(showNotificationPill = v) }
+                    }
+                )
+            }
+        }
+
         // Permissions Card
         Card(
             shape = RoundedCornerShape(24.dp),

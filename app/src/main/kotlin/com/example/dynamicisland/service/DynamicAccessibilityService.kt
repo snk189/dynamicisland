@@ -17,6 +17,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.ui.island.DynamicIslandOverlay
+import com.example.dynamicisland.util.GestureStore
 import com.example.dynamicisland.util.NotchDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ class DynamicAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         isRunning = true
         IslandRepository.init(this)
+        GestureStore.init(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         if (!IslandRepository.notchGeometry.value.detected) {
@@ -122,15 +124,30 @@ class DynamicAccessibilityService : AccessibilityService() {
                     val shouldShow = settings.serviceEnabled && !uiState.isHiddenForForegroundApp
                     view.visibility = if (shouldShow) View.VISIBLE else View.GONE
 
-                    val density = resources.displayMetrics.density
-                    val newX = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density).toInt()
-                    val newY = (notch.topY + (settings.yOffsetDp * density).toInt()).coerceAtLeast(0)
-                    if (params.x != newX || params.y != newY) {
-                        params.x = newX
-                        params.y = newY
-                        try {
-                            windowManager.updateViewLayout(view, params)
-                        } catch (_: Exception) {
+                    if (uiState.isGesturePadOpen) {
+                        if (params.width != WindowManager.LayoutParams.MATCH_PARENT) {
+                            params.width = WindowManager.LayoutParams.MATCH_PARENT
+                            params.height = WindowManager.LayoutParams.MATCH_PARENT
+                            params.x = 0
+                            params.y = 0
+                            try {
+                                windowManager.updateViewLayout(view, params)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    } else {
+                        val density = resources.displayMetrics.density
+                        val newX = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density).toInt()
+                        val newY = (notch.topY + (settings.yOffsetDp * density).toInt()).coerceAtLeast(0)
+                        if (params.width != WindowManager.LayoutParams.WRAP_CONTENT || params.x != newX || params.y != newY) {
+                            params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                            params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                            params.x = newX
+                            params.y = newY
+                            try {
+                                windowManager.updateViewLayout(view, params)
+                            } catch (_: Exception) {
+                            }
                         }
                     }
                 }

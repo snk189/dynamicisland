@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.provider.MediaStore
 import android.provider.Settings
@@ -71,9 +72,9 @@ object IslandRepository {
         val themeName = p.getString("theme_style", IslandThemeStyle.ADAPTIVE_GLOW.name)
         val theme = IslandThemeStyle.entries.firstOrNull { it.name == themeName }
             ?: IslandThemeStyle.ADAPTIVE_GLOW
-        val doubleTapName = p.getString("double_tap_action", GestureAction.TOGGLE_TORCH.name)
+        val doubleTapName = p.getString("double_tap_action", GestureAction.OPEN_GESTURE_PAD.name)
         val doubleTap = GestureAction.entries.firstOrNull { it.name == doubleTapName }
-            ?: GestureAction.TOGGLE_TORCH
+            ?: GestureAction.OPEN_GESTURE_PAD
         val longPressName = p.getString("long_press_action", GestureAction.OPEN_ACTIVE_APP.name)
         val longPress = GestureAction.entries.firstOrNull { it.name == longPressName }
             ?: GestureAction.OPEN_ACTIVE_APP
@@ -91,7 +92,7 @@ object IslandRepository {
             showVisualizer = p.getBoolean("show_visualizer", true),
             showMusicPill = p.getBoolean("show_music_pill", true),
             showCallPill = p.getBoolean("show_call_pill", true),
-            showNotificationPill = p.getBoolean("show_notification_pill", true),
+            showNotificationPill = p.getBoolean("show_notification_pill", false),
             showChargingPill = p.getBoolean("show_charging_pill", true),
             showBluetoothPill = p.getBoolean("show_bluetooth_pill", true),
             doubleTapAction = doubleTap,
@@ -434,45 +435,41 @@ object IslandRepository {
     }
 
     fun toggleCallMute(context: Context, call: CallActivity? = null) {
-        if (call?.muteIntent != null) {
-            try {
-                call.muteIntent.send()
-                _uiState.update { it.copy(isCallMuted = !it.isCallMuted) }
-                return
-            } catch (_: Exception) {
-            }
-        }
         val next = !_uiState.value.isCallMuted
+        _uiState.update { it.copy(isCallMuted = next) }
+        try {
+            call?.muteIntent?.send()
+        } catch (_: Exception) {
+        }
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             am.isMicrophoneMute = next
-            val actual = am.isMicrophoneMute
-            if (actual == next) {
-                _uiState.update { it.copy(isCallMuted = actual) }
-            } else {
-                // OS blocked 3rd-party mic mute during cellular call; open Dialer call screen
-                try {
-                    call?.contentIntent?.send()
-                } catch (_: Exception) {
-                }
-            }
         } catch (_: Exception) {
-            try {
-                call?.contentIntent?.send()
-            } catch (_: Exception) {
-            }
         }
     }
 
     @Suppress("DEPRECATION")
     fun toggleCallSpeaker(context: Context) {
+        val next = !_uiState.value.isCallSpeaker
+        _uiState.update { it.copy(isCallSpeaker = next) }
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val next = !am.isSpeakerphoneOn
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                if (next) {
+                    val speaker = am.availableCommunicationDevices.firstOrNull {
+                        it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    }
+                    if (speaker != null) am.setCommunicationDevice(speaker)
+                } else {
+                    am.clearCommunicationDevice()
+                    val earpiece = am.availableCommunicationDevices.firstOrNull {
+                        it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                    }
+                    if (earpiece != null) am.setCommunicationDevice(earpiece)
+                }
+            }
             am.isSpeakerphoneOn = next
-            _uiState.update { it.copy(isCallSpeaker = next) }
         } catch (_: Exception) {
-            _uiState.update { it.copy(isCallSpeaker = !it.isCallSpeaker) }
         }
     }
 
@@ -521,8 +518,18 @@ object IslandRepository {
         }
     }
 
+    fun setGesturePadOpen(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                isGesturePadOpen = open,
+                isExpanded = if (open) false else it.isExpanded
+            )
+        }
+    }
+
     fun executeGestureAction(context: Context, action: GestureAction) {
         when (action) {
+            GestureAction.OPEN_GESTURE_PAD -> setGesturePadOpen(true)
             GestureAction.TOGGLE_TORCH -> toggleFlashlight(context)
             GestureAction.PLAY_PAUSE_MUSIC -> onMediaPlayPause?.invoke()
             GestureAction.TOGGLE_DND -> toggleDnd(context)

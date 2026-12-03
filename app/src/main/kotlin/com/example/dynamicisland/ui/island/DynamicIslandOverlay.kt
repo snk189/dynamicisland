@@ -119,6 +119,11 @@ fun DynamicIslandOverlay() {
 
     if (uiState.isHiddenForForegroundApp) return
 
+    if (uiState.isGesturePadOpen) {
+        GesturePadOverlay()
+        return
+    }
+
     val canEnlarge = primaryTab == ActiveIslandTab.MUSIC ||
         primaryTab == ActiveIslandTab.CALL ||
         primaryTab == null

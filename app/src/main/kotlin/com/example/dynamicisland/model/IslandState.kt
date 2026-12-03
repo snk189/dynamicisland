@@ -18,6 +18,7 @@ enum class IslandThemeStyle(val label: String) {
 }
 
 enum class GestureAction(val label: String) {
+    OPEN_GESTURE_PAD("Open Gesture Pad"),
     TOGGLE_TORCH("Toggle Flashlight"),
     PLAY_PAUSE_MUSIC("Play / Pause Music"),
     TOGGLE_DND("Toggle Do Not Disturb"),
@@ -123,10 +124,10 @@ data class IslandSettings(
     val showVisualizer: Boolean = true,
     val showMusicPill: Boolean = true,
     val showCallPill: Boolean = true,
-    val showNotificationPill: Boolean = true,
+    val showNotificationPill: Boolean = false,
     val showChargingPill: Boolean = true,
     val showBluetoothPill: Boolean = true,
-    val doubleTapAction: GestureAction = GestureAction.TOGGLE_TORCH,
+    val doubleTapAction: GestureAction = GestureAction.OPEN_GESTURE_PAD,
     val longPressAction: GestureAction = GestureAction.OPEN_ACTIVE_APP,
     val otaServerIp: String = "192.168.0.105",
     val autoCheckUpdates: Boolean = true,
@@ -147,7 +148,8 @@ data class IslandUiState(
     val isCallSpeaker: Boolean = false,
     val isDndOn: Boolean = false,
     val isHiddenForForegroundApp: Boolean = false,
-    val isCollapsedToPunchHole: Boolean = false
+    val isCollapsedToPunchHole: Boolean = false,
+    val isGesturePadOpen: Boolean = false
 ) {
     fun primaryTab(settings: IslandSettings): ActiveIslandTab? {
         if (selectedTab != null && isTabActive(selectedTab, settings)) return selectedTab
