@@ -446,12 +446,18 @@ private fun AutomationStepCard(
                 }
             } else if (step.action == AutomationAction.CLICK_TEXT ||
                 step.action == AutomationAction.TYPE_TEXT ||
-                step.action == AutomationAction.SCROLL_TO_TEXT
+                step.action == AutomationAction.SCROLL_TO_TEXT ||
+                step.action == AutomationAction.HTTP_GET
             ) {
                 OutlinedTextField(
                     value = step.searchText,
                     onValueChange = { onUpdate(step.copy(searchText = it)) },
-                    label = { Text("Target UI Text") },
+                    label = {
+                        Text(
+                            if (step.action == AutomationAction.HTTP_GET) "Webhook URL (e.g. http://192.168.0.105:15234/cmd?action=start)"
+                            else "Target UI Text"
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

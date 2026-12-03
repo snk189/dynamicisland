@@ -30,6 +30,7 @@ enum class AutomationAction(val label: String) {
     SCROLL_TO_TEXT("Scroll to Text"),
     TOGGLE_4G_5G("Toggle 4G / 5G"),
     OPEN_RADIO_INFO("Direct 4G/5G Radio Info"),
+    HTTP_GET("HTTP Webhook (vol_control)"),
     RINGER_SILENT("Mute (Silent)"),
     RINGER_VIBRATE("Vibrate Mode"),
     RINGER_NORMAL("Ring (Unmute)"),
@@ -164,6 +165,9 @@ object AutomationStore {
             AutomationAction.OPEN_RADIO_INFO -> {
                 openRadioInfo(service)
             }
+            AutomationAction.HTTP_GET -> {
+                executeHttpGet(service, step.searchText)
+            }
             AutomationAction.RINGER_SILENT -> setRinger(service, AudioManager.RINGER_MODE_SILENT)
             AutomationAction.RINGER_VIBRATE -> setRinger(service, AudioManager.RINGER_MODE_VIBRATE)
             AutomationAction.RINGER_NORMAL -> setRinger(service, AudioManager.RINGER_MODE_NORMAL)
@@ -220,6 +224,29 @@ object AutomationStore {
             clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             withContext(Dispatchers.Main) {
                 Toast.makeText(service, "Toggled 4G / 5G", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun executeHttpGet(context: Context, urlStr: String) {
+        if (urlStr.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val url = java.net.URL(urlStr)
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 3000
+                    readTimeout = 3000
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Webhook sent (HTTP $code)", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Webhook failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -326,17 +353,29 @@ object AutomationStore {
     private fun defaultAutomations(): List<PhoneAutomation> = listOf(
         PhoneAutomation(
             id = "preset_4g_5g",
-            name = "Toggle 4G / 5G",
-            description = "Opens Mobile Network settings and switches between 4G & 5G",
-            steps = listOf(AutomationStep(AutomationAction.TOGGLE_4G_5G, delayMs = 600L))
+            name = "Toggle 4G / 5G (Editable Steps)",
+            description = "Opens Mobile Network settings, clicks Preferred network type, toggles 4G/5G",
+            steps = listOf(
+                AutomationStep(AutomationAction.TOGGLE_4G_5G, delayMs = 600L)
+            )
         ),
         PhoneAutomation(
-            id = "preset_wifi_settings",
-            name = "Open Wi-Fi Settings",
-            description = "Launches Settings and opens Network & Internet",
+            id = "preset_4g_5g_custom",
+            name = "Network Mode Setup (Custom Steps)",
+            description = "Customizable step-by-step 4G/5G switcher for your phone's Settings text",
             steps = listOf(
                 AutomationStep(AutomationAction.OPEN_APP, searchText = "com.android.settings", delayMs = 800L),
-                AutomationStep(AutomationAction.CLICK_TEXT, searchText = "Network", delayMs = 600L)
+                AutomationStep(AutomationAction.CLICK_TEXT, searchText = "SIM", delayMs = 700L),
+                AutomationStep(AutomationAction.CLICK_TEXT, searchText = "Preferred network type", delayMs = 700L),
+                AutomationStep(AutomationAction.CLICK_TEXT, searchText = "5G", delayMs = 500L)
+            )
+        ),
+        PhoneAutomation(
+            id = "preset_vol_control_webhook",
+            name = "PC Remote Trigger (vol_control)",
+            description = "Sends HTTP GET to laptop port 15234 (from vol_control_app)",
+            steps = listOf(
+                AutomationStep(AutomationAction.HTTP_GET, searchText = "http://192.168.0.105:15234/cmd?action=start", delayMs = 300L)
             )
         )
     )

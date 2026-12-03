@@ -68,10 +68,16 @@ object NotchDetector {
                 topRect.width() > screenW * 0.25f -> "Wide Notch / Pill"
                 else -> "Punch-Hole (Center)"
             }
+            val pillHeightPx = (26 * density).toInt()
+            val computedTopY = if (topRect.top <= (4 * density).toInt()) {
+                (topRect.bottom - pillHeightPx).coerceAtLeast((8 * density).toInt())
+            } else {
+                topRect.top
+            }
             return NotchGeometry(
                 detected = true,
                 centerX = topRect.centerX(),
-                topY = topRect.top.coerceAtLeast(0),
+                topY = computedTopY,
                 width = topRect.width().coerceAtLeast((28 * density).toInt()),
                 height = topRect.height().coerceAtLeast((24 * density).toInt()),
                 screenWidth = screenW,
