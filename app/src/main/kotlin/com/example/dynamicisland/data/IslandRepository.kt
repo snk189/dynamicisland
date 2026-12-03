@@ -58,6 +58,8 @@ object IslandRepository {
     var onMediaNext: (() -> Unit)? = null
     var onMediaPrevious: (() -> Unit)? = null
     var onMediaSeekTo: ((Long) -> Unit)? = null
+    var onMediaCustomAction: ((String, android.os.Bundle?) -> Unit)? = null
+    var onMediaToggleLike: ((Boolean) -> Unit)? = null
     var onOpenApp: ((String) -> Unit)? = null
 
     fun init(context: Context) {
@@ -238,6 +240,21 @@ object IslandRepository {
                 )
             }
         }
+    }
+
+    fun seekMusicLocally(positionMs: Long) {
+        _uiState.update { state ->
+            val m = state.music ?: return@update state
+            state.copy(music = m.copy(positionMs = positionMs.coerceIn(0L, m.durationMs.coerceAtLeast(1L))))
+        }
+        onMediaSeekTo?.invoke(positionMs)
+    }
+
+    fun toggleMusicLikeLocally() {
+        val current = _uiState.value.music ?: return
+        val next = !current.isLiked
+        _uiState.update { it.copy(music = current.copy(isLiked = next)) }
+        onMediaToggleLike?.invoke(next)
     }
 
     fun updateCall(call: CallActivity?) {

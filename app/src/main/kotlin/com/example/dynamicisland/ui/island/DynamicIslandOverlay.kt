@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -45,6 +46,8 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Mic
@@ -70,9 +73,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -167,7 +173,7 @@ fun DynamicIslandOverlay() {
         IslandDisplayMode.IDLE_PILL -> notchHeightDp * settings.heightScale
         IslandDisplayMode.COMPACT -> (notchHeightDp.coerceAtLeast(34.dp)) * settings.heightScale
         IslandDisplayMode.EXPANDED -> when (primaryTab) {
-            ActiveIslandTab.MUSIC -> 196.dp
+            ActiveIslandTab.MUSIC -> 216.dp
             ActiveIslandTab.CALL -> 172.dp
             ActiveIslandTab.NOTIFICATION -> 174.dp
             else -> 164.dp
@@ -188,9 +194,29 @@ fun DynamicIslandOverlay() {
     val animHeight by animateDpAsState(targetHeight, springSpec, label = "islandH")
     val animCorner by animateDpAsState(targetCorner, springSpec, label = "islandR")
 
+    val glowTransition = rememberInfiniteTransition(label = "notchLights")
+    val musicLightA by glowTransition.animateColor(
+        initialValue = uiState.music?.accentColor ?: Color(0xFF1DB954),
+        targetValue = Color(0xFFBF5AF2),
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "musicLightA"
+    )
+    val musicLightB by glowTransition.animateColor(
+        initialValue = Color(0xFF64D2FF),
+        targetValue = Color(0xFFFF375F),
+        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "musicLightB"
+    )
+    val callGreenPulse by glowTransition.animateColor(
+        initialValue = Color(0xFF34C759),
+        targetValue = Color(0xFF00E676),
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "callGreen"
+    )
+
     val accentColor = when (primaryTab) {
-        ActiveIslandTab.MUSIC -> uiState.music?.accentColor ?: Color(0xFF1DB954)
-        ActiveIslandTab.CALL -> Color(0xFF34C759)
+        ActiveIslandTab.MUSIC -> musicLightA
+        ActiveIslandTab.CALL -> callGreenPulse
         ActiveIslandTab.BATTERY -> Color(0xFF30D158)
         ActiveIslandTab.BLUETOOTH -> Color(0xFF0A84FF)
         ActiveIslandTab.TIMER -> Color(0xFFFF9F0A)
@@ -198,15 +224,21 @@ fun DynamicIslandOverlay() {
         null -> Color(0xFF3A3A3C)
     }
 
-    val borderBrush = when (settings.themeStyle) {
-        IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
+    val borderBrush = when {
+        primaryTab == ActiveIslandTab.MUSIC -> Brush.linearGradient(
+            listOf(musicLightA, musicLightB)
         )
-        IslandThemeStyle.ADAPTIVE_GLOW -> Brush.linearGradient(
-            listOf(accentColor.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f))
+        primaryTab == ActiveIslandTab.CALL -> Brush.linearGradient(
+            listOf(callGreenPulse, Color(0xFF30D158))
         )
-        IslandThemeStyle.NEON_EDGE -> Brush.linearGradient(
-            listOf(accentColor.copy(alpha = 0.9f), Color(0xFF0A84FF).copy(alpha = 0.8f))
+        settings.themeStyle == IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f))
+        )
+        settings.themeStyle == IslandThemeStyle.ADAPTIVE_GLOW -> Brush.linearGradient(
+            listOf(accentColor.copy(alpha = 0.65f), Color.White.copy(alpha = 0.14f))
+        )
+        else -> Brush.linearGradient(
+            listOf(accentColor.copy(alpha = 0.95f), Color(0xFF0A84FF).copy(alpha = 0.85f))
         )
     }
 
@@ -263,7 +295,7 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 1.5.dp else 1.dp,
+                    width = if (primaryTab == ActiveIslandTab.MUSIC || primaryTab == ActiveIslandTab.CALL || settings.themeStyle == IslandThemeStyle.NEON_EDGE) 1.75.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
                 )
@@ -674,13 +706,28 @@ private fun ExpandedContent(
 
 @Composable
 private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
+    val liveProgress = if (music.durationMs > 0L) {
+        (music.positionMs.toFloat() / music.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(liveProgress) }
+    val displayFraction = if (isDragging) dragFraction else liveProgress
+    val displayPosMs = if (isDragging && music.durationMs > 0L) {
+        (dragFraction * music.durationMs).toLong()
+    } else {
+        music.positionMs
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BitmapOrIcon(
                 bitmap = music.albumArt,
                 fallbackIcon = Icons.Rounded.MusicNote,
                 tint = accentColor,
-                size = 48.dp,
+                size = 52.dp,
                 isCircle = false
             )
             Spacer(Modifier.width(12.dp))
@@ -695,77 +742,215 @@ private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
                 )
                 Text(
                     text = "${music.artist} • ${music.appName}",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.72f),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = { IslandRepository.muteApp(music.packageName) },
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.NotificationsOff,
-                    contentDescription = "Mute App",
-                    tint = Color.White.copy(alpha = 0.65f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            AudioWaveformBars(isPlaying = music.isPlaying, color = accentColor)
         }
 
-        if (music.durationMs > 0) {
-            val progress = (music.positionMs.toFloat() / music.durationMs.toFloat()).coerceIn(0f, 1f)
-            Slider(
-                value = progress,
-                onValueChange = { frac ->
-                    IslandRepository.onMediaSeekTo?.invoke((frac * music.durationMs).toLong())
+        Spacer(Modifier.height(10.dp))
+
+        if (music.durationMs > 0L) {
+            RealtimeMusicScrubber(
+                fraction = displayFraction,
+                accentColor = accentColor,
+                isDragging = isDragging,
+                onDragStart = { f ->
+                    isDragging = true
+                    dragFraction = f
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = accentColor,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp)
+                onDrag = { f ->
+                    dragFraction = f
+                },
+                onDragEnd = {
+                    val targetMs = (dragFraction * music.durationMs).toLong()
+                    isDragging = false
+                    IslandRepository.seekMusicLocally(targetMs)
+                }
             )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatSeconds((displayPosMs / 1000L).toInt()),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 10.sp
+                )
+                Text(
+                    text = formatSeconds((music.durationMs / 1000L).toInt()),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 10.sp
+                )
+            }
         } else {
             Spacer(Modifier.height(6.dp))
         }
 
+        Spacer(Modifier.height(4.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = { IslandRepository.onMediaPrevious?.invoke() },
-                modifier = Modifier.size(36.dp)
+            // Left: App's exact custom actions (e.g. Like/Unlike/Heart/Thumbs) or built-in Heart
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White)
+                if (music.customActions.isNotEmpty()) {
+                    music.customActions.take(2).forEach { ca ->
+                        IconButton(
+                            onClick = { IslandRepository.onMediaCustomAction?.invoke(ca.action, ca.extras) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            if (ca.icon != null && !ca.icon.isRecycled) {
+                                Image(
+                                    bitmap = ca.icon.asImageBitmap(),
+                                    contentDescription = ca.name,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.FavoriteBorder,
+                                    contentDescription = ca.name,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    IconButton(
+                        onClick = { IslandRepository.toggleMusicLikeLocally() },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (music.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Like / Unlike",
+                            tint = if (music.isLiked) Color(0xFFFF375F) else Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .clickable { IslandRepository.onMediaPlayPause?.invoke() }
+
+            // Center: Prev / Play-Pause / Next
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                IconButton(
+                    onClick = { IslandRepository.onMediaPrevious?.invoke() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(26.dp))
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable { IslandRepository.onMediaPlayPause?.invoke() }
+                ) {
+                    Icon(
+                        imageVector = if (music.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = Color.Black,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { IslandRepository.onMediaNext?.invoke() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(26.dp))
+                }
+            }
+
+            // Right: Open App
+            IconButton(
+                onClick = {
+                    IslandRepository.onOpenApp?.invoke(music.packageName)
+                    IslandRepository.setExpanded(false)
+                },
+                modifier = Modifier.size(34.dp)
             ) {
                 Icon(
-                    imageVector = if (music.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = "Play/Pause",
-                    tint = Color.Black,
-                    modifier = Modifier.size(24.dp)
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Open Music App",
+                    tint = Color.White.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(
-                onClick = { IslandRepository.onMediaNext?.invoke() },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun RealtimeMusicScrubber(
+    fraction: Float,
+    accentColor: Color,
+    isDragging: Boolean,
+    onDragStart: (Float) -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    val clamped = fraction.coerceIn(0f, 1f)
+    val trackHeight = if (isDragging) 7.dp else 4.dp
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                    onDragStart(f)
+                    onDragEnd()
+                }
             }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        onDragStart((offset.x / widthPx).coerceIn(0f, 1f))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        onDrag((change.position.x / widthPx).coerceIn(0f, 1f))
+                    },
+                    onDragEnd = { onDragEnd() },
+                    onDragCancel = { onDragEnd() }
+                )
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(accentColor, Color.White.copy(alpha = 0.9f))
+                        )
+                    )
+            )
         }
     }
 }

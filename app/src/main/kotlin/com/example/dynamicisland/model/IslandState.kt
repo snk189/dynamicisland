@@ -49,6 +49,13 @@ data class NotchGeometry(
     val cutoutType: String = "Auto-detecting..."
 )
 
+data class MediaCustomAction(
+    val action: String,
+    val name: String,
+    val icon: Bitmap? = null,
+    val extras: android.os.Bundle? = null
+)
+
 data class MusicActivity(
     val packageName: String,
     val appName: String,
@@ -59,6 +66,8 @@ data class MusicActivity(
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val accentColor: Color = Color(0xFF1DB954),
+    val customActions: List<MediaCustomAction> = emptyList(),
+    val isLiked: Boolean = false,
     val lastUpdatedMs: Long = System.currentTimeMillis()
 )
 

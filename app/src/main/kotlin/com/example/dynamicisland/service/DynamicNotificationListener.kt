@@ -10,14 +10,18 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
+import android.media.Rating
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.content.res.ResourcesCompat
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.model.CallActivity
+import com.example.dynamicisland.model.MediaCustomAction
 import com.example.dynamicisland.model.MusicActivity
 import com.example.dynamicisland.model.NotificationActivity
 import kotlinx.coroutines.CoroutineScope
@@ -120,6 +124,12 @@ class DynamicNotificationListener : NotificationListenerService() {
         IslandRepository.onMediaSeekTo = { posMs ->
             activeController?.transportControls?.seekTo(posMs)
         }
+        IslandRepository.onMediaCustomAction = { action, extras ->
+            activeController?.transportControls?.sendCustomAction(action, extras)
+        }
+        IslandRepository.onMediaToggleLike = { liked ->
+            activeController?.transportControls?.setRating(Rating.newHeartRating(liked))
+        }
         IslandRepository.onOpenApp = { pkg ->
             try {
                 val launch = packageManager.getLaunchIntentForPackage(pkg)
@@ -198,8 +208,25 @@ class DynamicNotificationListener : NotificationListenerService() {
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        val position = state?.position ?: 0L
+        val basePos = state?.position ?: 0L
+        val elapsedSinceUpdate = if (isPlaying && state != null && state.lastPositionUpdateTime > 0L) {
+            ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
+        } else {
+            0L
+        }
+        val position = (basePos + elapsedSinceUpdate).coerceAtLeast(0L)
         val accent = IslandRepository.extractAccentColor(art)
+        val isLiked = meta?.getRating(MediaMetadata.METADATA_KEY_USER_RATING)?.hasHeart() == true ||
+            meta?.getRating(MediaMetadata.METADATA_KEY_RATING)?.hasHeart() == true
+
+        val customActions = state?.customActions.orEmpty().take(3).map { ca ->
+            MediaCustomAction(
+                action = ca.action,
+                name = ca.name?.toString().orEmpty(),
+                icon = extractCustomActionIcon(ctrl.packageName, ca.icon),
+                extras = ca.extras
+            )
+        }
 
         IslandRepository.updateMusic(
             MusicActivity(
@@ -210,8 +237,10 @@ class DynamicNotificationListener : NotificationListenerService() {
                 albumArt = art,
                 isPlaying = isPlaying,
                 durationMs = duration.coerceAtLeast(0L),
-                positionMs = position.coerceIn(0L, duration.coerceAtLeast(1L)),
-                accentColor = accent
+                positionMs = if (duration > 0L) position.coerceIn(0L, duration) else position,
+                accentColor = accent,
+                customActions = customActions,
+                isLiked = isLiked
             )
         )
 
@@ -222,17 +251,34 @@ class DynamicNotificationListener : NotificationListenerService() {
         }
     }
 
+    private fun extractCustomActionIcon(pkg: String, iconRes: Int): Bitmap? {
+        if (iconRes == 0) return null
+        return try {
+            val pkgCtx = createPackageContext(pkg, 0)
+            val drawable = ResourcesCompat.getDrawable(pkgCtx.resources, iconRes, pkgCtx.theme)
+                ?: return null
+            drawableToBitmap(drawable, 64)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun startPositionTicker() {
         if (positionTickerJob?.isActive == true) return
         positionTickerJob = scope.launch {
             while (true) {
-                delay(1000L)
+                delay(500L)
                 val ctrl = activeController ?: break
                 val st = ctrl.playbackState ?: break
                 if (st.state != PlaybackState.STATE_PLAYING) break
                 val current = IslandRepository.uiState.value.music ?: break
-                val nextPos = (current.positionMs + 1000L).coerceAtMost(current.durationMs.coerceAtLeast(1L))
-                IslandRepository.updateMusic(current.copy(positionMs = nextPos))
+                val elapsed = if (st.lastPositionUpdateTime > 0L) {
+                    ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+                } else {
+                    0L
+                }
+                val computed = (st.position + elapsed).coerceIn(0L, current.durationMs.coerceAtLeast(1L))
+                IslandRepository.updateMusic(current.copy(positionMs = computed))
             }
         }
     }
