@@ -13,6 +13,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.BatteryManager
 import android.os.Build
@@ -145,7 +146,8 @@ class DynamicIslandOverlayService : Service() {
                             lastForegroundPkg = event.packageName
                         }
                     }
-                    val shouldHide = DynamicAccessibilityService.isRunning ||
+                    val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                    val shouldHide = isLandscape || DynamicAccessibilityService.isRunning ||
                         (lastForegroundPkg != null && muted.contains(lastForegroundPkg))
                     IslandRepository.setHiddenForForegroundApp(
                         lastForegroundPkg != null && muted.contains(lastForegroundPkg)

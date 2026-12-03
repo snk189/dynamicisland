@@ -1,21 +1,32 @@
 package com.example.dynamicisland.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.data.NetworkScriptPrefs
 import com.example.dynamicisland.ui.island.DynamicIslandOverlay
 import com.example.dynamicisland.util.GestureStore
 import com.example.dynamicisland.util.NotchDetector
@@ -36,13 +47,42 @@ class DynamicAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: DynamicAccessibilityService? = null
             private set
+
+        fun startNetworkToggle(context: Context) {
+            val svc = instance
+            if (svc == null) {
+                Toast.makeText(
+                    context,
+                    "Enable Accessibility Service on Home tab for 4G/5G script",
+                    Toast.LENGTH_SHORT
+                ).show()
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                }
+                return
+            }
+            svc.startNetworkAutomation()
+        }
     }
 
     private lateinit var windowManager: WindowManager
+    private lateinit var networkPrefs: NetworkScriptPrefs
     private var composeView: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var automationState = 0
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeoutRunnable = Runnable {
+        if (automationState > 0) {
+            Toast.makeText(this, "Network Automation failed or timed out.", Toast.LENGTH_SHORT).show()
+        }
+        automationState = 0
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onServiceConnected() {
@@ -51,6 +91,7 @@ class DynamicAccessibilityService : AccessibilityService() {
         instance = this
         IslandRepository.init(this)
         GestureStore.init(this)
+        networkPrefs = NetworkScriptPrefs(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         if (!IslandRepository.notchGeometry.value.detected) {
@@ -126,7 +167,8 @@ class DynamicAccessibilityService : AccessibilityService() {
                     val view = composeView ?: return@collect
                     val params = layoutParams ?: return@collect
 
-                    val shouldShow = settings.serviceEnabled && !uiState.isHiddenForForegroundApp
+                    val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                    val shouldShow = !isLandscape && settings.serviceEnabled && !uiState.isHiddenForForegroundApp
                     view.visibility = if (shouldShow) View.VISIBLE else View.GONE
 
                     if (uiState.isGesturePadOpen) {
@@ -159,11 +201,139 @@ class DynamicAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun startNetworkAutomation() {
+        automationState = 1
+        handler.removeCallbacks(timeoutRunnable)
+        handler.postDelayed(timeoutRunnable, 10000L)
+
+        val intent = Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                }
+                startActivity(fallback)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val pkg = event?.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui") return
-        val muted = IslandRepository.settings.value.mutedPackages
-        IslandRepository.setHiddenForForegroundApp(muted.contains(pkg))
+        val pkg = event?.packageName?.toString()
+        if (!pkg.isNullOrEmpty() && pkg != packageName && pkg != "com.android.systemui") {
+            val muted = IslandRepository.settings.value.mutedPackages
+            IslandRepository.setHiddenForForegroundApp(muted.contains(pkg))
+        }
+
+        if (automationState > 0) {
+            handleNetworkAutomation()
+        }
+
+        // Real-time tracking: if user manually clicks 4G or 5G in Settings, sync state
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            (pkg == "com.android.settings" || pkg == "com.android.phone")
+        ) {
+            val node = event.source
+            if (node != null) {
+                if (doesNodeContainText(node, networkPrefs.network5gName)) {
+                    networkPrefs.is5GEnabled = true
+                } else if (doesNodeContainText(node, networkPrefs.network4gName)) {
+                    networkPrefs.is5GEnabled = false
+                }
+            }
+        }
+    }
+
+    private fun handleNetworkAutomation() {
+        val rootNode = rootInActiveWindow ?: return
+
+        when (automationState) {
+            1 -> {
+                if (clickNodeWithText(rootNode, networkPrefs.simName)) {
+                    automationState = 2
+                }
+            }
+            2 -> {
+                if (clickNodeWithText(rootNode, networkPrefs.networkMenuName)) {
+                    automationState = 3
+                }
+            }
+            3 -> {
+                val nextMode = !networkPrefs.is5GEnabled
+                val targetText = if (nextMode) networkPrefs.network5gName else networkPrefs.network4gName
+                if (clickNodeWithText(rootNode, targetText)) {
+                    networkPrefs.is5GEnabled = nextMode
+                    automationState = 4
+                    handler.removeCallbacks(timeoutRunnable)
+
+                    Toast.makeText(
+                        this,
+                        "Switched to ${if (nextMode) "5G" else "4G"} successfully!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 400L)
+                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 800L)
+                    handler.postDelayed({ automationState = 0 }, 1000L)
+                }
+            }
+        }
+    }
+
+    private fun doesNodeContainText(node: AccessibilityNodeInfo?, text: String): Boolean {
+        if (node == null || text.isBlank()) return false
+        if (node.text?.toString()?.contains(text, ignoreCase = true) == true ||
+            node.contentDescription?.toString()?.contains(text, ignoreCase = true) == true
+        ) {
+            return true
+        }
+        for (i in 0 until node.childCount) {
+            if (doesNodeContainText(node.getChild(i), text)) return true
+        }
+        return false
+    }
+
+    private fun clickNodeWithText(node: AccessibilityNodeInfo, text: String): Boolean {
+        if (text.isBlank()) return false
+        if (node.text?.toString()?.contains(text, ignoreCase = true) == true ||
+            node.contentDescription?.toString()?.contains(text, ignoreCase = true) == true
+        ) {
+            var clickableNode: AccessibilityNodeInfo? = node
+            while (clickableNode != null && !clickableNode.isClickable) {
+                clickableNode = clickableNode.parent
+            }
+            if (clickableNode != null && clickableNode.isClickable) {
+                if (clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    return true
+                }
+            }
+
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            if (!rect.isEmpty) {
+                val path = Path().apply {
+                    moveTo(rect.exactCenterX(), rect.exactCenterY())
+                }
+                val gestureBuilder = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+                dispatchGesture(gestureBuilder.build(), null, null)
+                return true
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i)
+            if (child != null && clickNodeWithText(child, text)) {
+                return true
+            }
+        }
+        return false
     }
 
     override fun onInterrupt() {}
@@ -172,6 +342,7 @@ class DynamicAccessibilityService : AccessibilityService() {
         super.onDestroy()
         isRunning = false
         instance = null
+        handler.removeCallbacksAndMessages(null)
         serviceScope.cancel()
         composeView?.let { view ->
             try {

@@ -2,6 +2,7 @@ package com.example.dynamicisland.ui.island
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
@@ -78,8 +79,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,10 +127,9 @@ fun DynamicIslandOverlay() {
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
 
-    val primaryTab = uiState.primaryTab(settings)
-    val secondaryTab = uiState.secondaryTab(primaryTab, settings)
-
+    if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
     if (uiState.isHiddenForForegroundApp) return
 
     if (uiState.isGesturePadOpen) {
@@ -135,12 +137,11 @@ fun DynamicIslandOverlay() {
         return
     }
 
-    val canEnlarge = primaryTab == ActiveIslandTab.MUSIC ||
-        primaryTab == ActiveIslandTab.CALL ||
-        primaryTab == null
+    val primaryTab = uiState.primaryTab(settings)
+    val secondaryTab = uiState.secondaryTab(primaryTab, settings)
 
     val mode = when {
-        uiState.isExpanded && canEnlarge -> IslandDisplayMode.EXPANDED
+        uiState.isExpanded -> IslandDisplayMode.EXPANDED
         primaryTab != null && !uiState.isCollapsedToPunchHole -> IslandDisplayMode.COMPACT
         settings.alwaysShowIdlePill -> IslandDisplayMode.IDLE_PILL
         else -> IslandDisplayMode.HIDDEN
@@ -255,6 +256,11 @@ fun DynamicIslandOverlay() {
 
     val shape = RoundedCornerShape(animCorner)
 
+    val currentMode by rememberUpdatedState(mode)
+    val currentExpanded by rememberUpdatedState(uiState.isExpanded)
+    val currentSettings by rememberUpdatedState(settings)
+    val currentPrimaryTab by rememberUpdatedState(primaryTab)
+
     Row(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.Center,
@@ -262,25 +268,25 @@ fun DynamicIslandOverlay() {
             .padding(
                 start = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
                 end = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
-                top = 0.dp,
+                top = 8.dp,
                 bottom = if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp
             )
             .then(
                 if (mode == IslandDisplayMode.COMPACT) {
-                    Modifier.pointerInput(primaryTab, mode) {
+                    Modifier.pointerInput(Unit) {
                         var totalDrag = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDrag = 0f },
                             onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
                             onDragEnd = {
-                                if (primaryTab == ActiveIslandTab.MUSIC) {
+                                if (currentPrimaryTab == ActiveIslandTab.MUSIC) {
                                     if (totalDrag < -45f) {
-                                        if (settings.hapticFeedback) {
+                                        if (currentSettings.hapticFeedback) {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         }
                                         IslandRepository.onMediaNext?.invoke()
                                     } else if (totalDrag > 45f) {
-                                        if (settings.hapticFeedback) {
+                                        if (currentSettings.hapticFeedback) {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         }
                                         IslandRepository.onMediaPrevious?.invoke()
@@ -299,32 +305,29 @@ fun DynamicIslandOverlay() {
                     Modifier
                 }
             )
-            .pointerInput(mode, uiState.isExpanded, canEnlarge, settings.doubleTapAction, settings.longPressAction) {
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
-                        if (settings.hapticFeedback) {
+                        if (currentSettings.hapticFeedback) {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
-                        if (mode == IslandDisplayMode.IDLE_PILL) {
-                            IslandRepository.setCollapsedToPunchHole(false)
-                            if (canEnlarge) {
-                                IslandRepository.setExpanded(true)
-                            }
-                        } else if (canEnlarge) {
-                            IslandRepository.setExpanded(!uiState.isExpanded)
+                        if (currentMode == IslandDisplayMode.IDLE_PILL) {
+                            IslandRepository.openFromPunchHole()
+                        } else {
+                            IslandRepository.setExpanded(!currentExpanded)
                         }
                     },
                     onDoubleTap = {
-                        if (settings.hapticFeedback) {
+                        if (currentSettings.hapticFeedback) {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
-                        IslandRepository.executeGestureAction(context, settings.doubleTapAction)
+                        IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
                     },
                     onLongPress = {
-                        if (settings.hapticFeedback) {
+                        if (currentSettings.hapticFeedback) {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
-                        IslandRepository.executeGestureAction(context, settings.longPressAction)
+                        IslandRepository.executeGestureAction(context, currentSettings.longPressAction)
                     }
                 )
             }

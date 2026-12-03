@@ -231,6 +231,15 @@ object IslandRepository {
         }
     }
 
+    fun openFromPunchHole() {
+        _uiState.update {
+            it.copy(
+                isCollapsedToPunchHole = false,
+                isExpanded = true
+            )
+        }
+    }
+
     fun setHiddenForForegroundApp(hidden: Boolean) {
         if (_uiState.value.isHiddenForForegroundApp != hidden) {
             _uiState.update {

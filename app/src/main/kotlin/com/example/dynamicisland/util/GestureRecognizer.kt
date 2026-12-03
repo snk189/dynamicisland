@@ -7,7 +7,7 @@ import android.media.AudioManager
 import android.provider.MediaStore
 import android.widget.Toast
 import com.example.dynamicisland.data.IslandRepository
-import com.example.dynamicisland.service.VolumeRemoteService
+import com.example.dynamicisland.service.DynamicAccessibilityService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,9 +23,7 @@ data class GesturePoint(val x: Float, val y: Float)
 enum class CustomGestureActionType(val label: String) {
     TOGGLE_TORCH("Toggle Torch"),
     OPEN_APP("Open App"),
-    TOGGLE_4G_5G("4G / 5G Radio Info"),
-    REMOTE_START("PC Remote Start"),
-    REMOTE_STOP("PC Remote Stop"),
+    TOGGLE_4G_5G("Toggle 4G / 5G"),
     RINGER_SILENT("Mute (Silent)"),
     RINGER_VIBRATE("Vibrate Mode"),
     RINGER_NORMAL("Ring (Unmute)"),
@@ -117,9 +115,7 @@ object GestureStore {
             CustomGestureActionType.PLAY_PAUSE_MUSIC -> IslandRepository.onMediaPlayPause?.invoke()
             CustomGestureActionType.TOGGLE_DND -> IslandRepository.toggleDnd(context)
             CustomGestureActionType.START_1M_TIMER -> IslandRepository.startQuickTimer(60, "Quick Timer")
-            CustomGestureActionType.TOGGLE_4G_5G -> VolumeRemoteService.openRadioInfo(context)
-            CustomGestureActionType.REMOTE_START -> VolumeRemoteService.sendCommand(context, "start")
-            CustomGestureActionType.REMOTE_STOP -> VolumeRemoteService.sendCommand(context, "stop")
+            CustomGestureActionType.TOGGLE_4G_5G -> DynamicAccessibilityService.startNetworkToggle(context)
             CustomGestureActionType.RINGER_SILENT -> setRingerMode(context, AudioManager.RINGER_MODE_SILENT, "Phone Muted (Silent)")
             CustomGestureActionType.RINGER_VIBRATE -> setRingerMode(context, AudioManager.RINGER_MODE_VIBRATE, "Vibrate Mode On")
             CustomGestureActionType.RINGER_NORMAL -> setRingerMode(context, AudioManager.RINGER_MODE_NORMAL, "Ring Mode On")
