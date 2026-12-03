@@ -38,14 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.service.DynamicAccessibilityService
 import com.example.dynamicisland.service.DynamicIslandOverlayService
 import com.example.dynamicisland.ui.apps.AppMuteScreen
-import com.example.dynamicisland.ui.automation.AutomationScreen
 import com.example.dynamicisland.ui.gestures.GestureManagerScreen
 import com.example.dynamicisland.ui.main.HomeDashboardScreen
+import com.example.dynamicisland.ui.network.NetworkControlScreen
 import com.example.dynamicisland.ui.settings.NotchSettingsScreen
 import com.example.dynamicisland.ui.theme.DynamicIslandTheme
 import com.example.dynamicisland.util.GestureStore
@@ -70,7 +69,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         IslandRepository.init(this)
         GestureStore.init(this)
-        AutomationStore.init(this)
         enableEdgeToEdge()
         refreshPermissions()
 
@@ -211,8 +209,8 @@ private fun DynamicIslandMainScaffold(
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Rounded.Bolt, contentDescription = "Automate") },
-                    label = { Text("Automate") }
+                    icon = { Icon(Icons.Rounded.Bolt, contentDescription = "Network") },
+                    label = { Text("Network") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
@@ -249,7 +247,7 @@ private fun DynamicIslandMainScaffold(
                     onToggleService = onToggleService
                 )
                 1 -> GestureManagerScreen()
-                2 -> AutomationScreen()
+                2 -> NetworkControlScreen()
                 3 -> AppMuteScreen()
                 4 -> NotchSettingsScreen()
             }

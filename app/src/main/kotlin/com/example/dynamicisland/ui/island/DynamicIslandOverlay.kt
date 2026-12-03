@@ -262,7 +262,7 @@ fun DynamicIslandOverlay() {
             .padding(
                 start = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
                 end = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
-                top = 10.dp,
+                top = 0.dp,
                 bottom = if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp
             )
             .then(

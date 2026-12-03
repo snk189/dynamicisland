@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.example.dynamicisland.automation.AutomationStore
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.ui.island.DynamicIslandOverlay
 import com.example.dynamicisland.util.GestureStore
@@ -52,7 +51,6 @@ class DynamicAccessibilityService : AccessibilityService() {
         instance = this
         IslandRepository.init(this)
         GestureStore.init(this)
-        AutomationStore.init(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         if (!IslandRepository.notchGeometry.value.detected) {
