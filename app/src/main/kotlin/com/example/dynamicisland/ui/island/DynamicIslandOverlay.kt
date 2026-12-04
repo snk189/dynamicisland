@@ -161,13 +161,13 @@ fun DynamicIslandOverlay() {
         }
     }
 
-    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(26.dp, 42.dp)
-    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(24.dp, 28.dp)
+    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(24.dp, 48.dp)
+    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(20.dp, 30.dp)
 
     val targetWidth: Dp = when (mode) {
         IslandDisplayMode.HIDDEN -> 0.dp
-        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 8.dp) * settings.widthScale
-        IslandDisplayMode.COMPACT -> 216.dp * settings.widthScale
+        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 4.dp) * settings.widthScale
+        IslandDisplayMode.COMPACT -> 204.dp * settings.widthScale
         IslandDisplayMode.EXPANDED -> 346.dp
     }
 
@@ -179,7 +179,7 @@ fun DynamicIslandOverlay() {
             ActiveIslandTab.MUSIC -> 196.dp
             ActiveIslandTab.CALL -> 158.dp
             ActiveIslandTab.NOTIFICATION -> 164.dp
-            else -> 152.dp
+            else -> 168.dp
         }
     }
 
@@ -390,9 +390,7 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (ringColors != null) {
-                        if (mode == IslandDisplayMode.IDLE_PILL) 2.dp else settings.glowBorderWidthDp.dp
-                    } else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 1.75.dp else 1.dp,
+                    width = if (ringColors != null) settings.glowBorderWidthDp.dp else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
                 )
@@ -770,63 +768,77 @@ private fun ExpandedContent(
             }
         }
 
-        // Sleek Squircle Control Bar (No 1m timer; includes 4G/5G toggle)
-        Row(
+        // Apple Control-Center-style 2-row Quick Shortcuts
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            QuickTile(
-                icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                label = "Torch",
-                active = uiState.isFlashlightOn,
-                activeColor = Color(0xFFFFD60A),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.toggleFlashlight(context)
-                }
-            )
-            QuickTile(
-                icon = Icons.Rounded.DoNotDisturbOn,
-                label = "DND",
-                active = uiState.isDndOn,
-                activeColor = Color(0xFFBF5AF2),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.toggleDnd(context)
-                }
-            )
-            QuickTile(
-                icon = Icons.Rounded.VolumeDown,
-                label = "Vol-",
-                active = false,
-                activeColor = Color(0xFF64D2FF),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.adjustMediaVolume(context, raise = false)
-                }
-            )
-            QuickTile(
-                icon = Icons.Rounded.VolumeUp,
-                label = "Vol+",
-                active = false,
-                activeColor = Color(0xFF64D2FF),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.adjustMediaVolume(context, raise = true)
-                }
-            )
-            QuickTile(
-                icon = Icons.Rounded.CellTower,
-                label = "4G/5G",
-                active = false,
-                activeColor = Color(0xFF34C759),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.setExpanded(false)
-                    DynamicAccessibilityService.startNetworkToggle(context)
-                }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ControlCenterButton(
+                    icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                    label = "Torch",
+                    active = uiState.isFlashlightOn,
+                    activeColor = Color(0xFFFFD60A),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.toggleFlashlight(context)
+                    }
+                )
+                ControlCenterButton(
+                    icon = Icons.Rounded.DoNotDisturbOn,
+                    label = "DND",
+                    active = uiState.isDndOn,
+                    activeColor = Color(0xFFBF5AF2),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.toggleDnd(context)
+                    }
+                )
+                ControlCenterButton(
+                    icon = Icons.Rounded.CellTower,
+                    label = "4G / 5G",
+                    active = false,
+                    activeColor = Color(0xFF34C759),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.setExpanded(false)
+                        DynamicAccessibilityService.startNetworkToggle(context)
+                    }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ControlCenterButton(
+                    icon = Icons.Rounded.VolumeDown,
+                    label = "Vol -",
+                    active = false,
+                    activeColor = Color(0xFF64D2FF),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.adjustMediaVolume(context, raise = false)
+                    }
+                )
+                ControlCenterButton(
+                    icon = Icons.Rounded.VolumeUp,
+                    label = "Vol +",
+                    active = false,
+                    activeColor = Color(0xFF64D2FF),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.adjustMediaVolume(context, raise = true)
+                    }
+                )
+            }
         }
     }
 }
@@ -1370,39 +1382,40 @@ private fun ExpandedTimerCard(timer: TimerActivity) {
 }
 
 @Composable
-private fun QuickTile(
+private fun ControlCenterButton(
     icon: ImageVector,
     label: String,
     active: Boolean,
     activeColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .width(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (active) activeColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) activeColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f))
             .border(
                 width = 1.dp,
-                color = if (active) activeColor else Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(16.dp)
+                color = if (active) activeColor else Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
-            .padding(vertical = 7.dp)
+            .padding(horizontal = 8.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = if (active) activeColor else Color.White,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = if (active) activeColor else Color.White.copy(alpha = 0.8f),
-            fontSize = 10.sp,
+            color = if (active) activeColor else Color.White,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
