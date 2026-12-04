@@ -90,6 +90,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -198,59 +199,53 @@ fun DynamicIslandOverlay() {
     val animCorner by animateDpAsState(targetCorner, springSpec, label = "islandR")
 
     val glowTransition = rememberInfiniteTransition(label = "notchLights")
+    val sweepAngle by glowTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "sweepAngle"
+    )
     val musicLightA by glowTransition.animateColor(
-        initialValue = Color(0xFF64D2FF),
-        targetValue = Color(0xFFFF375F),
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFF00E5FF),
+        targetValue = Color(0xFFFF2D55),
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightA"
     )
     val musicLightB by glowTransition.animateColor(
         initialValue = Color(0xFFBF5AF2),
-        targetValue = Color(0xFF34C759),
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        targetValue = Color(0xFF00E676),
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightB"
     )
     val musicLightC by glowTransition.animateColor(
-        initialValue = Color(0xFFFF9F0A),
-        targetValue = Color(0xFF0A84FF),
+        initialValue = Color(0xFFFFEA00),
+        targetValue = Color(0xFF2979FF),
         animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightC"
     )
     val callYellowA by glowTransition.animateColor(
-        initialValue = Color(0xFFFFEA00),
+        initialValue = Color(0xFFFFFF00),
         targetValue = Color(0xFFFF6D00),
-        animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "callYellowA"
     )
     val callYellowB by glowTransition.animateColor(
-        initialValue = Color(0xFFFF9100),
+        initialValue = Color(0xFFFFAB00),
         targetValue = Color(0xFFFFFF8D),
-        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "callYellowB"
-    )
-    val callYellowC by glowTransition.animateColor(
-        initialValue = Color(0xFFFFD60A),
-        targetValue = Color(0xFFFFAB00),
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "callYellowC"
     )
     val batteryGreenA by glowTransition.animateColor(
         initialValue = Color(0xFF00E676),
-        targetValue = Color(0xFFAEEA00),
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        targetValue = Color(0xFF76FF03),
+        animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "batteryGreenA"
     )
     val batteryGreenB by glowTransition.animateColor(
-        initialValue = Color(0xFF00BFA5),
-        targetValue = Color(0xFF76FF03),
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFF1DE9B6),
+        targetValue = Color(0xFFAEEA00),
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "batteryGreenB"
-    )
-    val batteryGreenC by glowTransition.animateColor(
-        initialValue = Color(0xFF30D158),
-        targetValue = Color(0xFF69F0AE),
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "batteryGreenC"
     )
 
     val accentColor = when (primaryTab) {
@@ -263,23 +258,30 @@ fun DynamicIslandOverlay() {
         null -> Color(0xFF3A3A3C)
     }
 
-    val borderBrush = when {
-        primaryTab == ActiveIslandTab.MUSIC -> Brush.linearGradient(
-            listOf(musicLightA, musicLightB, musicLightC)
+    val ringColors = when (primaryTab) {
+        ActiveIslandTab.MUSIC -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
+        ActiveIslandTab.CALL -> listOf(callYellowA, callYellowB, Color(0xFFFFFF00), callYellowA)
+        ActiveIslandTab.BATTERY -> listOf(batteryGreenA, batteryGreenB, Color(0xFF00E676), batteryGreenA)
+        else -> null
+    }
+
+    val borderBrush: Brush = if (ringColors != null) {
+        val rad = Math.toRadians(sweepAngle.toDouble())
+        val dx = (kotlin.math.cos(rad) * 200f).toFloat()
+        val dy = (kotlin.math.sin(rad) * 200f).toFloat()
+        Brush.linearGradient(
+            colors = ringColors,
+            start = androidx.compose.ui.geometry.Offset(150f - dx, 60f - dy),
+            end = androidx.compose.ui.geometry.Offset(150f + dx, 60f + dy)
         )
-        primaryTab == ActiveIslandTab.CALL -> Brush.linearGradient(
-            listOf(callYellowA, callYellowB, callYellowC)
+    } else when (settings.themeStyle) {
+        IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f))
         )
-        primaryTab == ActiveIslandTab.BATTERY -> Brush.linearGradient(
-            listOf(batteryGreenA, batteryGreenB, batteryGreenC)
-        )
-        settings.themeStyle == IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f))
-        )
-        settings.themeStyle == IslandThemeStyle.ADAPTIVE_GLOW -> Brush.linearGradient(
+        IslandThemeStyle.ADAPTIVE_GLOW -> Brush.linearGradient(
             listOf(accentColor.copy(alpha = 0.65f), Color.White.copy(alpha = 0.14f))
         )
-        else -> Brush.linearGradient(
+        IslandThemeStyle.NEON_EDGE -> Brush.linearGradient(
             listOf(accentColor.copy(alpha = 0.95f), Color(0xFF0A84FF).copy(alpha = 0.85f))
         )
     }
@@ -377,7 +379,7 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (primaryTab == ActiveIslandTab.MUSIC || primaryTab == ActiveIslandTab.CALL || primaryTab == ActiveIslandTab.BATTERY || settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.25.dp else 1.dp,
+                    width = if (ringColors != null) 3.dp else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
                 )
