@@ -109,7 +109,7 @@ class DynamicIslandOverlayService : Service() {
                     val st = IslandRepository.uiState.value
                     val shouldShowAod = s.showOnScreenOff &&
                         s.serviceEnabled &&
-                        (st.battery?.isCharging == true || (st.battery?.level ?: 100) < 20 || st.timer != null)
+                        (st.battery?.isCharging == true || (st.battery?.level ?: 100) < 20 || st.timer != null || st.music?.isPlaying == true || st.call != null)
                     if (shouldShowAod) {
                         try {
                             val aodIntent = Intent(context, AodPillActivity::class.java).apply {

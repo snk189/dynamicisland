@@ -57,7 +57,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.model.IslandUiState
-import com.example.dynamicisland.ui.island.ExpandedMusicCard
+import com.example.dynamicisland.ui.island.DynamicIslandOverlay
 import java.util.Locale
 
 class AodPillActivity : ComponentActivity(), SensorEventListener {
@@ -98,8 +98,8 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
             val density = LocalDensity.current
 
             val showBattery = uiState.battery != null && (uiState.battery!!.isCharging || uiState.battery!!.level < 20)
-            val onlyMusic = uiState.music != null && settings.showMusicPill &&
-                uiState.timer == null && uiState.call == null && !showBattery
+            val showEnlarged = showBattery || uiState.timer != null
+            val onlyMusic = !showEnlarged && uiState.music != null && settings.showMusicPill && uiState.call == null
             val extraMusicDownPx = if (onlyMusic) (5 * density.density).toInt() else 0
 
             val xOffPx = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density.density).toInt()
@@ -137,8 +137,10 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
                 ) {
                     if (isProximityNear) {
                         ProximityLockGuardPill()
+                    } else if (showEnlarged) {
+                        LockScreenEnlargedPill(uiState)
                     } else {
-                        LockScreenEnlargedPill(uiState, showMusic = settings.showMusicPill)
+                        DynamicIslandOverlay()
                     }
                 }
             }
@@ -216,29 +218,22 @@ private fun ProximityLockGuardPill() {
 }
 
 @Composable
-private fun LockScreenEnlargedPill(uiState: IslandUiState, showMusic: Boolean) {
+private fun LockScreenEnlargedPill(uiState: IslandUiState) {
     val timer = uiState.timer
     val battery = uiState.battery
-    val music = uiState.music
-    val call = uiState.call
 
-    val showFullMusic = music != null && showMusic
-    val pillWidth = if (showFullMusic) 346.dp else 276.dp
-    val shape = RoundedCornerShape(if (showFullMusic) 30.dp else 26.dp)
+    val shape = RoundedCornerShape(26.dp)
     Column(
         modifier = Modifier
-            .width(pillWidth)
+            .width(276.dp)
             .clip(shape)
             .background(Color(0xFF0A0A0C))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .pointerInput(Unit) {
                 detectTapGestures { /* Keep lock-screen pill open when tapping inside */ }
             }
-            .padding(
-                horizontal = if (showFullMusic) 18.dp else 14.dp,
-                vertical = if (showFullMusic) 14.dp else 10.dp
-            ),
-        verticalArrangement = Arrangement.spacedBy(if (showFullMusic) 10.dp else 8.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (timer != null) {
             val mins = timer.remainingSeconds / 60
@@ -292,7 +287,7 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState, showMusic: Boolean) {
             }
         }
 
-        if (battery != null && (battery.isCharging || battery.level < 20 || timer != null || (call == null && !showFullMusic))) {
+        if (battery != null && (battery.isCharging || battery.level < 20 || timer != null)) {
             val batColor = when {
                 battery.level >= 100 -> Color(0xFF00E676)
                 battery.level < 20 -> Color(0xFFFF9F0A)
@@ -341,40 +336,6 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState, showMusic: Boolean) {
                     )
                 }
             }
-        }
-
-        if (call != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Call,
-                    contentDescription = null,
-                    tint = Color(0xFFFFD60A),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = call.callerName,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "Active Call",
-                    color = Color(0xFFFFD60A),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-
-        if (music != null && showMusic) {
-            ExpandedMusicCard(music = music, accentColor = Color(0xFF00E5FF))
         }
     }
 }

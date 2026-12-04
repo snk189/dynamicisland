@@ -462,28 +462,6 @@ fun DynamicIslandOverlay() {
                     brush = borderBrush,
                     shape = shape
                 )
-                .pointerInput(uiState.isExpanded, settings.doubleTapAction, settings.longPressAction) {
-                    detectTapGestures(
-                        onTap = {
-                            if (settings.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
-                            IslandRepository.setExpanded(!uiState.isExpanded)
-                        },
-                        onDoubleTap = {
-                            if (settings.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            }
-                            IslandRepository.executeGestureAction(context, settings.doubleTapAction)
-                        },
-                        onLongPress = {
-                            if (settings.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            }
-                            IslandRepository.executeGestureAction(context, settings.longPressAction)
-                        }
-                    )
-                }
         ) {
             AnimatedContent(
                 targetState = mode to primaryTab,
