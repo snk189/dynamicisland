@@ -422,11 +422,14 @@ private fun WifiOtaUpdateCard() {
                     fontSize = 16.sp
                 )
             }
+            val latestLabel = when {
+                updateInfo != null -> "v${updateInfo!!.remoteVersionName} (build ${updateInfo!!.remoteVersionCode})"
+                isChecking -> "Checking..."
+                else -> "Unavailable"
+            }
             Text(
-                text = "Installed: v$curName (build $curCode)  •  Latest: ${
-                    updateInfo?.let { "v${it.remoteVersionName} (build ${it.remoteVersionCode})" } ?: "Checking..."
-                }",
-                color = Color.White.copy(alpha = 0.85f),
+                text = "Installed: v$curName (build $curCode)  •  Latest: $latestLabel",
+                color = if (updateInfo?.hasUpdate == true) Color(0xFF34C759) else Color.White.copy(alpha = 0.85f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -465,10 +468,11 @@ private fun WifiOtaUpdateCard() {
                 ) {
                     Text(if (isChecking) "Scanning..." else "Check Wi-Fi")
                 }
+                val canPull = updateInfo == null || updateInfo?.hasUpdate == true
                 Button(
                     onClick = {
                         val info = updateInfo
-                        if (info != null) {
+                        if (info != null && info.hasUpdate) {
                             scope.launch {
                                 isDownloading = true
                                 downloadProgress = 0f
@@ -478,17 +482,28 @@ private fun WifiOtaUpdateCard() {
                                 isDownloading = false
                                 dl.onFailure { err -> statusText = "Install error: ${err.message}" }
                             }
-                        } else {
+                        } else if (info == null) {
                             runCheck(autoInstallIfNewer = true)
                         }
                     },
-                    enabled = !isChecking && !isDownloading,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759)),
+                    enabled = !isChecking && !isDownloading && canPull,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (updateInfo?.hasUpdate == true) Color(0xFF34C759) else Color(0xFF2C2C2E),
+                        disabledContainerColor = Color(0xFF232326),
+                        disabledContentColor = Color.White.copy(alpha = 0.45f)
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isDownloading) "Downloading..." else "Pull & Install")
+                    Text(
+                        when {
+                            isDownloading -> "Downloading..."
+                            updateInfo != null && !updateInfo!!.hasUpdate -> "Up to Date"
+                            updateInfo?.hasUpdate == true -> "Pull v${updateInfo!!.remoteVersionName}"
+                            else -> "Check & Pull"
+                        }
+                    )
                 }
             }
         }
