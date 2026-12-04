@@ -105,7 +105,7 @@ fun NotifAppsScreen() {
             color = Color.White
         )
         Text(
-            text = "Only selected apps will pop up notifications on the Dynamic Island.",
+            text = "Only selected apps pop up notifications. Music & Calls work for all apps unless hidden in the Hide tab.",
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp
         )

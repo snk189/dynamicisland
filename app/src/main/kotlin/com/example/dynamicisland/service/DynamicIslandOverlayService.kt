@@ -73,10 +73,19 @@ class DynamicIslandOverlayService : Service() {
     private val systemEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_POWER_CONNECTED -> {
-                    val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                    val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                    IslandRepository.showBattery(level.coerceIn(0, 100), true)
+                Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
+                    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                    val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                    val isCharging = plugged > 0 ||
+                        status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == BatteryManager.BATTERY_STATUS_FULL && plugged > 0
+                    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                    val pct = if (level >= 0) (level * 100 / scale) else {
+                        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                        bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    }
+                    IslandRepository.showBattery(pct.coerceIn(0, 100), isCharging)
                 }
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
                     val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -269,14 +278,17 @@ class DynamicIslandOverlayService : Service() {
 
     private fun registerSystemEvents() {
         val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(systemEventReceiver, filter, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(systemEventReceiver, filter)
         }
+        sticky?.let { systemEventReceiver.onReceive(this, it) }
     }
 
     private fun createNotificationChannel() {

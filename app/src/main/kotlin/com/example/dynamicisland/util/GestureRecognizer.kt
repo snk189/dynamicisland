@@ -16,7 +16,6 @@ import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.sqrt
 
 data class GesturePoint(val x: Float, val y: Float)
 
@@ -48,8 +47,7 @@ data class CustomGesture(
 object GestureStore {
     private const val PREFS = "dynamic_island_gestures"
     private const val KEY_JSON = "custom_gestures_json"
-    private const val RESAMPLE_N = 48
-    private const val GRID_SIZE = 16
+    private const val POINTS_PER_GESTURE = 48
 
     private var prefs: SharedPreferences? = null
     private val _gestures = MutableStateFlow<List<CustomGesture>>(emptyList())
@@ -98,31 +96,58 @@ object GestureStore {
     }
 
     /**
-     * Stroke-order and stroke-direction independent recognizer using a 16x16 blurred spatial grid.
-     * Resamples each stroke separately (never interpolating across pen-up jumps between strokes).
+     * Stroke-order and stroke-direction independent recognizer using Bidirectional Chamfer Distance
+     * over individually resampled strokes (no jump-line interpolation between strokes).
      */
     fun recognize(rawStrokes: List<List<GesturePoint>>): Pair<CustomGesture, Float>? {
         val nonEmpty = rawStrokes.filter { it.isNotEmpty() }
         if (nonEmpty.sumOf { it.size } < 4 || _gestures.value.isEmpty()) return null
-        val candidateGrid = rasterize(normalizeMultiStroke(nonEmpty).flatten())
+
+        val candidatePts = normalizeMultiStroke(nonEmpty).flatten()
+        if (candidatePts.size < 4) return null
+
         var bestGesture: CustomGesture? = null
-        var bestSim = -1f
+        var bestDist = Float.MAX_VALUE
 
         for (g in _gestures.value) {
             val gStrokes = if (g.strokes.isNotEmpty()) g.strokes else listOf(g.points)
             if (gStrokes.sumOf { it.size } < 4) continue
-            val templateGrid = rasterize(normalizeMultiStroke(gStrokes).flatten())
-            val sim = cosineSimilarity(candidateGrid, templateGrid)
-            if (sim > bestSim) {
-                bestSim = sim
+            val templatePts = normalizeMultiStroke(gStrokes).flatten()
+            val d = chamferDistance(candidatePts, templatePts)
+            if (d < bestDist) {
+                bestDist = d
                 bestGesture = g
             }
         }
-        return if (bestGesture != null && bestSim >= 0.42f) {
-            bestGesture to bestSim
+
+        // Strict threshold: 0.16f rejects random scribbles and prevents wrong matches
+        return if (bestGesture != null && bestDist <= 0.16f) {
+            bestGesture to (1f - (bestDist / 0.16f)).coerceIn(0f, 1f)
         } else {
             null
         }
+    }
+
+    private fun chamferDistance(a: List<GesturePoint>, b: List<GesturePoint>): Float {
+        var sumA = 0f
+        for (pa in a) {
+            var minD = Float.MAX_VALUE
+            for (pb in b) {
+                val d = hypot(pa.x - pb.x, pa.y - pb.y)
+                if (d < minD) minD = d
+            }
+            sumA += minD
+        }
+        var sumB = 0f
+        for (pb in b) {
+            var minD = Float.MAX_VALUE
+            for (pa in a) {
+                val d = hypot(pb.x - pa.x, pb.y - pa.y)
+                if (d < minD) minD = d
+            }
+            sumB += minD
+        }
+        return 0.5f * ((sumA / a.size) + (sumB / b.size))
     }
 
     fun execute(context: Context, gesture: CustomGesture) {
@@ -170,42 +195,6 @@ object GestureStore {
         } catch (_: Exception) {
             IslandRepository.toggleDnd(context)
         }
-    }
-
-    private fun rasterize(normPoints: List<GesturePoint>): FloatArray {
-        val grid = FloatArray(GRID_SIZE * GRID_SIZE)
-        for (p in normPoints) {
-            val gx = ((p.x + 0.5f) * (GRID_SIZE - 1)).toInt().coerceIn(0, GRID_SIZE - 1)
-            val gy = ((p.y + 0.5f) * (GRID_SIZE - 1)).toInt().coerceIn(0, GRID_SIZE - 1)
-            for (dy in -1..1) {
-                for (dx in -1..1) {
-                    val nx = gx + dx
-                    val ny = gy + dy
-                    if (nx in 0 until GRID_SIZE && ny in 0 until GRID_SIZE) {
-                        val weight = when {
-                            dx == 0 && dy == 0 -> 1.0f
-                            dx == 0 || dy == 0 -> 0.5f
-                            else -> 0.25f
-                        }
-                        grid[ny * GRID_SIZE + nx] = max(grid[ny * GRID_SIZE + nx], weight)
-                    }
-                }
-            }
-        }
-        return grid
-    }
-
-    private fun cosineSimilarity(a: FloatArray, b: FloatArray): Float {
-        var dot = 0f
-        var normA = 0f
-        var normB = 0f
-        for (i in a.indices) {
-            dot += a[i] * b[i]
-            normA += a[i] * a[i]
-            normB += b[i] * b[i]
-        }
-        val denom = sqrt(normA) * sqrt(normB)
-        return if (denom <= 1e-6f) 0f else dot / denom
     }
 
     private fun save(list: List<CustomGesture>) {
@@ -281,44 +270,41 @@ object GestureStore {
     }
 
     private fun defaultGestures(): List<CustomGesture> = listOf(
-        CustomGesture(
-            name = "T (Torch)",
-            actionType = CustomGestureActionType.TOGGLE_TORCH,
-            points = normalize(
-                resample(
-                    listOf(
-                        GesturePoint(0f, 0f),
-                        GesturePoint(1f, 0f),
-                        GesturePoint(0.5f, 0f),
-                        GesturePoint(0.5f, 1f)
-                    ),
-                    RESAMPLE_N
+        normalizeGesture(
+            CustomGesture(
+                name = "T (Torch)",
+                actionType = CustomGestureActionType.TOGGLE_TORCH,
+                points = emptyList(),
+                strokes = listOf(
+                    listOf(GesturePoint(0f, 0f), GesturePoint(1f, 0f)),
+                    listOf(GesturePoint(0.5f, 0f), GesturePoint(0.5f, 1f))
                 )
             )
         ),
-        CustomGesture(
-            name = "W (WhatsApp)",
-            actionType = CustomGestureActionType.OPEN_APP,
-            targetPackage = "com.whatsapp",
-            targetAppName = "WhatsApp",
-            points = normalize(
-                resample(
+        normalizeGesture(
+            CustomGesture(
+                name = "W (WhatsApp)",
+                actionType = CustomGestureActionType.OPEN_APP,
+                targetPackage = "com.whatsapp",
+                targetAppName = "WhatsApp",
+                points = emptyList(),
+                strokes = listOf(
                     listOf(
                         GesturePoint(0f, 0f),
                         GesturePoint(0.25f, 1f),
                         GesturePoint(0.5f, 0.3f),
                         GesturePoint(0.75f, 1f),
                         GesturePoint(1f, 0f)
-                    ),
-                    RESAMPLE_N
+                    )
                 )
             )
         ),
-        CustomGesture(
-            name = "C (Camera)",
-            actionType = CustomGestureActionType.OPEN_CAMERA,
-            points = normalize(
-                resample(
+        normalizeGesture(
+            CustomGesture(
+                name = "C (Camera)",
+                actionType = CustomGestureActionType.OPEN_CAMERA,
+                points = emptyList(),
+                strokes = listOf(
                     listOf(
                         GesturePoint(1f, 0.15f),
                         GesturePoint(0.5f, 0f),
@@ -326,25 +312,7 @@ object GestureStore {
                         GesturePoint(0f, 0.7f),
                         GesturePoint(0.5f, 1f),
                         GesturePoint(1f, 0.85f)
-                    ),
-                    RESAMPLE_N
-                )
-            )
-        ),
-        CustomGesture(
-            name = "5G (Toggle 4G/5G)",
-            actionType = CustomGestureActionType.TOGGLE_4G_5G,
-            points = normalize(
-                resample(
-                    listOf(
-                        GesturePoint(1f, 0f),
-                        GesturePoint(0f, 0f),
-                        GesturePoint(0f, 0.5f),
-                        GesturePoint(1f, 0.5f),
-                        GesturePoint(1f, 1f),
-                        GesturePoint(0f, 1f)
-                    ),
-                    RESAMPLE_N
+                    )
                 )
             )
         )
@@ -402,28 +370,12 @@ object GestureStore {
         val scale = max(maxX - minX, maxY - minY).coerceAtLeast(1e-4f)
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
-        val perStrokeN = (RESAMPLE_N / strokes.size.coerceAtLeast(1)).coerceIn(8, 24)
+
+        val totalLen = strokes.sumOf { pathLength(it).toDouble() }.toFloat().coerceAtLeast(1e-4f)
         return strokes.map { st ->
-            val resampled = if (st.size >= 2) resample(st, perStrokeN) else st
+            val share = ((pathLength(st) / totalLen) * POINTS_PER_GESTURE).toInt().coerceIn(8, 32)
+            val resampled = if (st.size >= 2) resample(st, share) else st
             resampled.map { GesturePoint((it.x - cx) / scale, (it.y - cy) / scale) }
         }
-    }
-
-    private fun normalize(points: List<GesturePoint>): List<GesturePoint> {
-        if (points.isEmpty()) return points
-        var minX = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE
-        var minY = Float.MAX_VALUE
-        var maxY = -Float.MAX_VALUE
-        for (p in points) {
-            if (p.x < minX) minX = p.x
-            if (p.x > maxX) maxX = p.x
-            if (p.y < minY) minY = p.y
-            if (p.y > maxY) maxY = p.y
-        }
-        val scale = max(maxX - minX, maxY - minY).coerceAtLeast(1e-4f)
-        val cx = (minX + maxX) / 2f
-        val cy = (minY + maxY) / 2f
-        return points.map { GesturePoint((it.x - cx) / scale, (it.y - cy) / scale) }
     }
 }

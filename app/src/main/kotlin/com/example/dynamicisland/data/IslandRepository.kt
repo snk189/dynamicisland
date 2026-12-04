@@ -328,14 +328,20 @@ object IslandRepository {
     }
 
     fun showBattery(level: Int, isCharging: Boolean) {
-        if (!_settings.value.showChargingPill) return
+        if (!isCharging || !_settings.value.showChargingPill) {
+            _uiState.update { state ->
+                state.copy(
+                    battery = null,
+                    selectedTab = if (state.selectedTab == ActiveIslandTab.BATTERY) null else state.selectedTab
+                )
+            }
+            return
+        }
         _uiState.update {
             it.copy(
-                battery = BatteryActivity(level = level, isCharging = isCharging),
-                selectedTab = ActiveIslandTab.BATTERY
+                battery = BatteryActivity(level = level, isCharging = true)
             )
         }
-        scheduleTransientDismiss(ActiveIslandTab.BATTERY, 4000L)
     }
 
     fun showBluetooth(deviceName: String, isConnected: Boolean) {

@@ -199,34 +199,52 @@ fun DynamicIslandOverlay() {
 
     val glowTransition = rememberInfiniteTransition(label = "notchLights")
     val musicLightA by glowTransition.animateColor(
-        initialValue = uiState.music?.accentColor ?: Color(0xFF1DB954),
-        targetValue = Color(0xFFBF5AF2),
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFF64D2FF),
+        targetValue = Color(0xFFFF375F),
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightA"
     )
     val musicLightB by glowTransition.animateColor(
-        initialValue = Color(0xFF64D2FF),
-        targetValue = Color(0xFFFF375F),
-        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFFBF5AF2),
+        targetValue = Color(0xFF34C759),
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightB"
     )
     val musicLightC by glowTransition.animateColor(
-        initialValue = Color(0xFF34C759),
-        targetValue = Color(0xFFFF9F0A),
-        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFFFF9F0A),
+        targetValue = Color(0xFF0A84FF),
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "musicLightC"
     )
-    val callGreenPulse by glowTransition.animateColor(
-        initialValue = Color(0xFF34C759),
-        targetValue = Color(0xFF00E676),
+    val callYellowA by glowTransition.animateColor(
+        initialValue = Color(0xFFFFD60A),
+        targetValue = Color(0xFFFF9F0A),
+        animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "callYellowA"
+    )
+    val callYellowB by glowTransition.animateColor(
+        initialValue = Color(0xFFFFF066),
+        targetValue = Color(0xFFFFB300),
         animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "callGreen"
+        label = "callYellowB"
+    )
+    val batteryGreenA by glowTransition.animateColor(
+        initialValue = Color(0xFF30D158),
+        targetValue = Color(0xFF00E676),
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "batteryGreenA"
+    )
+    val batteryGreenB by glowTransition.animateColor(
+        initialValue = Color(0xFF69F0AE),
+        targetValue = Color(0xFF00C853),
+        animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "batteryGreenB"
     )
 
     val accentColor = when (primaryTab) {
         ActiveIslandTab.MUSIC -> musicLightA
-        ActiveIslandTab.CALL -> callGreenPulse
-        ActiveIslandTab.BATTERY -> Color(0xFF30D158)
+        ActiveIslandTab.CALL -> callYellowA
+        ActiveIslandTab.BATTERY -> batteryGreenA
         ActiveIslandTab.BLUETOOTH -> Color(0xFF0A84FF)
         ActiveIslandTab.TIMER -> Color(0xFFFF9F0A)
         ActiveIslandTab.NOTIFICATION -> Color(0xFF5E5CE6)
@@ -238,7 +256,10 @@ fun DynamicIslandOverlay() {
             listOf(musicLightA, musicLightB, musicLightC)
         )
         primaryTab == ActiveIslandTab.CALL -> Brush.linearGradient(
-            listOf(callGreenPulse, Color(0xFF30D158))
+            listOf(callYellowA, callYellowB, Color(0xFFFFD60A))
+        )
+        primaryTab == ActiveIslandTab.BATTERY -> Brush.linearGradient(
+            listOf(batteryGreenA, batteryGreenB, Color(0xFF30D158))
         )
         settings.themeStyle == IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
             listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f))
@@ -344,7 +365,7 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (primaryTab == ActiveIslandTab.MUSIC || primaryTab == ActiveIslandTab.CALL || settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.25.dp else 1.dp,
+                    width = if (primaryTab == ActiveIslandTab.MUSIC || primaryTab == ActiveIslandTab.CALL || primaryTab == ActiveIslandTab.BATTERY || settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.25.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
                 )

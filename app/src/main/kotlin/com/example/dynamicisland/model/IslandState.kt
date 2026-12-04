@@ -167,9 +167,9 @@ data class IslandUiState(
         if (call != null && settings.showCallPill) return ActiveIslandTab.CALL
         if (notification != null && settings.showNotificationPill) return ActiveIslandTab.NOTIFICATION
         if (bluetooth != null && settings.showBluetoothPill) return ActiveIslandTab.BLUETOOTH
-        if (battery != null && settings.showChargingPill) return ActiveIslandTab.BATTERY
         if (music != null && settings.showMusicPill) return ActiveIslandTab.MUSIC
         if (timer != null) return ActiveIslandTab.TIMER
+        if (battery != null && settings.showChargingPill) return ActiveIslandTab.BATTERY
         return null
     }
 
