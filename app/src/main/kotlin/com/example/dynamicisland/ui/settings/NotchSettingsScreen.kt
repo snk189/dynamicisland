@@ -185,6 +185,9 @@ fun NotchSettingsScreen() {
                 ToggleRow("Always Show Idle Pill at Notch", settings.alwaysShowIdlePill) { v ->
                     IslandRepository.updateSettings { it.copy(alwaysShowIdlePill = v) }
                 }
+                ToggleRow("OLED Screen-Off Pill (Charging / Call)", settings.showOnScreenOff) { v ->
+                    IslandRepository.updateSettings { it.copy(showOnScreenOff = v) }
+                }
                 ToggleRow("Live Music Waveform", settings.showVisualizer) { v ->
                     IslandRepository.updateSettings { it.copy(showVisualizer = v) }
                 }

@@ -217,28 +217,40 @@ fun DynamicIslandOverlay() {
         label = "musicLightC"
     )
     val callYellowA by glowTransition.animateColor(
-        initialValue = Color(0xFFFFD60A),
-        targetValue = Color(0xFFFF9F0A),
-        animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFFFFEA00),
+        targetValue = Color(0xFFFF6D00),
+        animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "callYellowA"
     )
     val callYellowB by glowTransition.animateColor(
-        initialValue = Color(0xFFFFF066),
-        targetValue = Color(0xFFFFB300),
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFFFF9100),
+        targetValue = Color(0xFFFFFF8D),
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "callYellowB"
     )
+    val callYellowC by glowTransition.animateColor(
+        initialValue = Color(0xFFFFD60A),
+        targetValue = Color(0xFFFFAB00),
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "callYellowC"
+    )
     val batteryGreenA by glowTransition.animateColor(
-        initialValue = Color(0xFF30D158),
-        targetValue = Color(0xFF00E676),
-        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFF00E676),
+        targetValue = Color(0xFFAEEA00),
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "batteryGreenA"
     )
     val batteryGreenB by glowTransition.animateColor(
-        initialValue = Color(0xFF69F0AE),
-        targetValue = Color(0xFF00C853),
-        animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = Color(0xFF00BFA5),
+        targetValue = Color(0xFF76FF03),
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "batteryGreenB"
+    )
+    val batteryGreenC by glowTransition.animateColor(
+        initialValue = Color(0xFF30D158),
+        targetValue = Color(0xFF69F0AE),
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "batteryGreenC"
     )
 
     val accentColor = when (primaryTab) {
@@ -256,10 +268,10 @@ fun DynamicIslandOverlay() {
             listOf(musicLightA, musicLightB, musicLightC)
         )
         primaryTab == ActiveIslandTab.CALL -> Brush.linearGradient(
-            listOf(callYellowA, callYellowB, Color(0xFFFFD60A))
+            listOf(callYellowA, callYellowB, callYellowC)
         )
         primaryTab == ActiveIslandTab.BATTERY -> Brush.linearGradient(
-            listOf(batteryGreenA, batteryGreenB, Color(0xFF30D158))
+            listOf(batteryGreenA, batteryGreenB, batteryGreenC)
         )
         settings.themeStyle == IslandThemeStyle.APPLE_OLED -> Brush.linearGradient(
             listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f))

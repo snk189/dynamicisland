@@ -102,7 +102,8 @@ object IslandRepository {
             otaServerIp = p.getString("ota_server_ip", "192.168.0.105") ?: "192.168.0.105",
             autoCheckUpdates = p.getBoolean("auto_check_updates", true),
             mutedPackages = p.getStringSet("muted_packages", emptySet())?.toSet() ?: emptySet(),
-            allowedNotifPackages = p.getStringSet("allowed_notif_packages", emptySet())?.toSet() ?: emptySet()
+            allowedNotifPackages = p.getStringSet("allowed_notif_packages", emptySet())?.toSet() ?: emptySet(),
+            showOnScreenOff = p.getBoolean("show_on_screen_off", false)
         )
 
         if (p.contains("notch_center_x")) {
@@ -145,6 +146,7 @@ object IslandRepository {
             putBoolean("auto_check_updates", updated.autoCheckUpdates)
             putStringSet("muted_packages", updated.mutedPackages)
             putStringSet("allowed_notif_packages", updated.allowedNotifPackages)
+            putBoolean("show_on_screen_off", updated.showOnScreenOff)
             apply()
         }
     }

@@ -141,7 +141,8 @@ data class IslandSettings(
     val otaServerIp: String = "192.168.0.105",
     val autoCheckUpdates: Boolean = true,
     val mutedPackages: Set<String> = emptySet(),
-    val allowedNotifPackages: Set<String> = emptySet()
+    val allowedNotifPackages: Set<String> = emptySet(),
+    val showOnScreenOff: Boolean = false
 )
 
 data class IslandUiState(

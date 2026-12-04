@@ -29,6 +29,7 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.dynamicisland.AodPillActivity
 import com.example.dynamicisland.MainActivity
 import com.example.dynamicisland.R
 import com.example.dynamicisland.data.IslandRepository
@@ -100,6 +101,22 @@ class DynamicIslandOverlayService : Service() {
                         "Bluetooth Device"
                     }
                     IslandRepository.showBluetooth(name, true)
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    val s = IslandRepository.settings.value
+                    val st = IslandRepository.uiState.value
+                    val shouldShowAod = s.showOnScreenOff &&
+                        s.serviceEnabled &&
+                        (st.battery?.isCharging == true || st.call != null)
+                    if (shouldShowAod) {
+                        try {
+                            val aodIntent = Intent(context, AodPillActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(aodIntent)
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
             }
         }
@@ -281,6 +298,7 @@ class DynamicIslandOverlayService : Service() {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
         }
         val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
