@@ -245,8 +245,8 @@ fun HomeDashboardScreen(
                 )
 
                 PermissionRow(
-                    title = "Above Notification Bar (Accessibility)",
-                    subtitle = "Draws over status bar & notification shade",
+                    title = "Above Notification Bar (Optional)",
+                    subtitle = "Accessibility — leave OFF if banking apps block it",
                     granted = hasAccessibility,
                     onGrant = onRequestAccessibility
                 )

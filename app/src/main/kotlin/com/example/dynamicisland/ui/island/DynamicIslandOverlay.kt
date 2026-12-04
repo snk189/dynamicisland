@@ -161,13 +161,13 @@ fun DynamicIslandOverlay() {
         }
     }
 
-    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(24.dp, 48.dp)
-    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(20.dp, 30.dp)
+    val notchWidthDp = with(density) { notch.width.toDp() }.coerceIn(26.dp, 42.dp)
+    val notchHeightDp = with(density) { notch.height.toDp() }.coerceIn(24.dp, 28.dp)
 
     val targetWidth: Dp = when (mode) {
         IslandDisplayMode.HIDDEN -> 0.dp
-        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 4.dp) * settings.widthScale
-        IslandDisplayMode.COMPACT -> 204.dp * settings.widthScale
+        IslandDisplayMode.IDLE_PILL -> (notchWidthDp + 8.dp) * settings.widthScale
+        IslandDisplayMode.COMPACT -> 216.dp * settings.widthScale
         IslandDisplayMode.EXPANDED -> 346.dp
     }
 
@@ -390,7 +390,9 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (ringColors != null) settings.glowBorderWidthDp.dp else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.dp else 1.dp,
+                    width = if (ringColors != null) {
+                        if (mode == IslandDisplayMode.IDLE_PILL) 2.dp else settings.glowBorderWidthDp.dp
+                    } else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 1.75.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
                 )
