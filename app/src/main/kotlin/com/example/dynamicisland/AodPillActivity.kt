@@ -9,16 +9,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.ui.island.DynamicIslandOverlay
 
 class AodPillActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        IslandRepository.init(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -45,6 +54,13 @@ class AodPillActivity : ComponentActivity() {
         }
 
         setContent {
+            val notch by IslandRepository.notchGeometry.collectAsState()
+            val settings by IslandRepository.settings.collectAsState()
+            val density = LocalDensity.current
+
+            val xOffPx = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density.density).toInt()
+            val yOffPx = (notch.topY + (settings.yOffsetDp * density.density).toInt() - 2).coerceAtLeast(0)
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -55,7 +71,15 @@ class AodPillActivity : ComponentActivity() {
                             onTap = { finish() }
                         )
                     }
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset { IntOffset(xOffPx, yOffPx) }
+                ) {
+                    DynamicIslandOverlay()
+                }
+            }
         }
     }
 }

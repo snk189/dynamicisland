@@ -179,7 +179,7 @@ fun DynamicIslandOverlay() {
             ActiveIslandTab.MUSIC -> 196.dp
             ActiveIslandTab.CALL -> 158.dp
             ActiveIslandTab.NOTIFICATION -> 164.dp
-            else -> 184.dp
+            else -> 188.dp
         }
     }
 
@@ -310,10 +310,10 @@ fun DynamicIslandOverlay() {
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
             .padding(
-                start = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
-                end = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp,
+                start = if (mode == IslandDisplayMode.IDLE_PILL) 22.dp else 0.dp,
+                end = if (mode == IslandDisplayMode.IDLE_PILL) 22.dp else 0.dp,
                 top = 8.dp,
-                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp
+                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp
             )
             .then(
                 if (mode == IslandDisplayMode.COMPACT || mode == IslandDisplayMode.IDLE_PILL) {
@@ -725,7 +725,10 @@ private fun ExpandedContent(
             }
             null -> {
                 val nowTime = remember {
-                    java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
+                    java.text.SimpleDateFormat("hh:mm", Locale.getDefault()).format(java.util.Date())
+                }
+                val nowAmPm = remember {
+                    java.text.SimpleDateFormat("a", Locale.getDefault()).format(java.util.Date())
                 }
                 val nowDate = remember {
                     java.text.SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(java.util.Date())
@@ -735,40 +738,53 @@ private fun ExpandedContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = nowTime,
                             color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 24.sp,
+                            letterSpacing = (-0.5).sp
                         )
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = nowDate,
-                            color = Color(0xFF64D2FF),
+                            text = nowAmPm,
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontWeight = FontWeight.Medium,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            modifier = Modifier.padding(bottom = 3.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = nowDate.uppercase(Locale.getDefault()),
+                            color = Color.White.copy(alpha = 0.45f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.padding(bottom = 3.dp)
                         )
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.1f))
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1C1C20))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.1f), CircleShape)
                             .clickable(onClick = onOpenSettings)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = "Settings",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
         }
 
-        // iOS 18 Control-Center-style tinted glass shortcuts
+        // Refined Apple Monochrome + Single-Dot Control Center Pills
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -781,7 +797,7 @@ private fun ExpandedContent(
                     icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
                     label = if (uiState.isFlashlightOn) "Torch On" else "Torch",
                     active = uiState.isFlashlightOn,
-                    activeColor = Color(0xFFFFD60A),
+                    dotColor = Color(0xFFFFD60A),
                     modifier = Modifier.weight(1f),
                     onClick = {
                         IslandRepository.bumpInteraction()
@@ -792,7 +808,7 @@ private fun ExpandedContent(
                     icon = Icons.Rounded.DoNotDisturbOn,
                     label = if (uiState.isDndOn) "DND On" else "Do Not Disturb",
                     active = uiState.isDndOn,
-                    activeColor = Color(0xFFBF5AF2),
+                    dotColor = Color(0xFFBF5AF2),
                     modifier = Modifier.weight(1f),
                     onClick = {
                         IslandRepository.bumpInteraction()
@@ -806,9 +822,9 @@ private fun ExpandedContent(
             ) {
                 ControlCenterButton(
                     icon = Icons.Rounded.VolumeDown,
-                    label = "Vol -",
+                    label = "Vol −",
                     active = false,
-                    activeColor = Color(0xFF64D2FF),
+                    dotColor = Color.White,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         IslandRepository.bumpInteraction()
@@ -819,7 +835,7 @@ private fun ExpandedContent(
                     icon = Icons.Rounded.VolumeUp,
                     label = "Vol +",
                     active = false,
-                    activeColor = Color(0xFF64D2FF),
+                    dotColor = Color.White,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         IslandRepository.bumpInteraction()
@@ -830,7 +846,7 @@ private fun ExpandedContent(
                     icon = Icons.Rounded.CellTower,
                     label = "4G / 5G",
                     active = false,
-                    activeColor = Color(0xFF34C759),
+                    dotColor = Color(0xFF34C759),
                     modifier = Modifier.weight(1f),
                     onClick = {
                         IslandRepository.bumpInteraction()
@@ -1386,7 +1402,7 @@ private fun ControlCenterButton(
     icon: ImageVector,
     label: String,
     active: Boolean,
-    activeColor: Color,
+    dotColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -1394,15 +1410,13 @@ private fun ControlCenterButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (active) activeColor else activeColor.copy(alpha = 0.14f)
-            )
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(if (active) Color.White else Color(0xFF1C1C20))
             .border(
-                width = 1.dp,
-                color = if (active) activeColor else activeColor.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(16.dp)
+                width = 0.75.dp,
+                color = if (active) Color.White else Color.White.copy(alpha = 0.08f),
+                shape = CircleShape
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp)
@@ -1410,17 +1424,26 @@ private fun ControlCenterButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color.Black else activeColor,
-            modifier = Modifier.size(17.dp)
+            tint = if (active) Color.Black else Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = if (active) Color.Black else Color.White,
+            color = if (active) Color.Black else Color.White.copy(alpha = 0.9f),
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1
         )
+        if (active) {
+            Spacer(Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+        }
     }
 }
 
