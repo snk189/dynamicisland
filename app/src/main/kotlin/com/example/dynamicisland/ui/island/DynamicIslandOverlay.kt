@@ -179,7 +179,7 @@ fun DynamicIslandOverlay() {
             ActiveIslandTab.MUSIC -> 196.dp
             ActiveIslandTab.CALL -> 158.dp
             ActiveIslandTab.NOTIFICATION -> 164.dp
-            else -> 168.dp
+            else -> 184.dp
         }
     }
 
@@ -768,7 +768,7 @@ private fun ExpandedContent(
             }
         }
 
-        // Apple Control-Center-style 2-row Quick Shortcuts
+        // iOS 18 Control-Center-style tinted glass shortcuts
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -779,7 +779,7 @@ private fun ExpandedContent(
             ) {
                 ControlCenterButton(
                     icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                    label = "Torch",
+                    label = if (uiState.isFlashlightOn) "Torch On" else "Torch",
                     active = uiState.isFlashlightOn,
                     activeColor = Color(0xFFFFD60A),
                     modifier = Modifier.weight(1f),
@@ -790,25 +790,13 @@ private fun ExpandedContent(
                 )
                 ControlCenterButton(
                     icon = Icons.Rounded.DoNotDisturbOn,
-                    label = "DND",
+                    label = if (uiState.isDndOn) "DND On" else "Do Not Disturb",
                     active = uiState.isDndOn,
                     activeColor = Color(0xFFBF5AF2),
                     modifier = Modifier.weight(1f),
                     onClick = {
                         IslandRepository.bumpInteraction()
                         IslandRepository.toggleDnd(context)
-                    }
-                )
-                ControlCenterButton(
-                    icon = Icons.Rounded.CellTower,
-                    label = "4G / 5G",
-                    active = false,
-                    activeColor = Color(0xFF34C759),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        IslandRepository.bumpInteraction()
-                        IslandRepository.setExpanded(false)
-                        DynamicAccessibilityService.startNetworkToggle(context)
                     }
                 )
             }
@@ -836,6 +824,18 @@ private fun ExpandedContent(
                     onClick = {
                         IslandRepository.bumpInteraction()
                         IslandRepository.adjustMediaVolume(context, raise = true)
+                    }
+                )
+                ControlCenterButton(
+                    icon = Icons.Rounded.CellTower,
+                    label = "4G / 5G",
+                    active = false,
+                    activeColor = Color(0xFF34C759),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        IslandRepository.bumpInteraction()
+                        IslandRepository.setExpanded(false)
+                        DynamicAccessibilityService.startNetworkToggle(context)
                     }
                 )
             }
@@ -1394,27 +1394,29 @@ private fun ControlCenterButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (active) activeColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f))
+            .height(40.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (active) activeColor else activeColor.copy(alpha = 0.14f)
+            )
             .border(
                 width = 1.dp,
-                color = if (active) activeColor else Color.White.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp)
+                color = if (active) activeColor else activeColor.copy(alpha = 0.3f),
+                shape = RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 10.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) activeColor else Color.White,
-            modifier = Modifier.size(16.dp)
+            tint = if (active) Color.Black else activeColor,
+            modifier = Modifier.size(17.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = if (active) activeColor else Color.White,
+            color = if (active) Color.Black else Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1

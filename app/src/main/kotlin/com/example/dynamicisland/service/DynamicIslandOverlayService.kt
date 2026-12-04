@@ -192,41 +192,38 @@ class DynamicIslandOverlayService : Service() {
             var lastForegroundPkg: String? = null
             while (isActive) {
                 val muted = IslandRepository.settings.value.mutedPackages
-                if (muted.isEmpty()) {
-                    IslandRepository.setHiddenForForegroundApp(false)
-                    composeView?.visibility = View.VISIBLE
-                    delay(1500L)
-                    continue
-                }
-                try {
-                    val now = System.currentTimeMillis()
-                    val events = usm.queryEvents(now - 5000L, now)
-                    val event = UsageEvents.Event()
-                    while (events.hasNextEvent()) {
-                        events.getNextEvent(event)
-                        @Suppress("DEPRECATION")
-                        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                            event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-                        ) {
-                            lastForegroundPkg = event.packageName
-                        }
-                    }
-                    val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                    val isMutedFg = lastForegroundPkg != null && muted.contains(lastForegroundPkg)
-                    val shouldHide = isLandscape || DynamicAccessibilityService.isRunning || isMutedFg
-                    IslandRepository.setHiddenForForegroundApp(isMutedFg)
-                    if (shouldHide) {
-                        if (composeView != null) {
-                            try {
-                                windowManager.removeView(composeView)
-                            } catch (_: Exception) {
+                var isMutedFg = false
+                if (muted.isNotEmpty()) {
+                    try {
+                        val now = System.currentTimeMillis()
+                        val events = usm.queryEvents(now - 5000L, now)
+                        val event = UsageEvents.Event()
+                        while (events.hasNextEvent()) {
+                            events.getNextEvent(event)
+                            @Suppress("DEPRECATION")
+                            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                            ) {
+                                lastForegroundPkg = event.packageName
                             }
-                            composeView = null
                         }
-                    } else if (composeView == null && Settings.canDrawOverlays(this@DynamicIslandOverlayService)) {
-                        setupOverlayView()
+                        isMutedFg = lastForegroundPkg != null && muted.contains(lastForegroundPkg)
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
+                }
+                val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val shouldHide = isLandscape || DynamicAccessibilityService.isRunning || isMutedFg
+                IslandRepository.setHiddenForForegroundApp(isMutedFg)
+                if (shouldHide) {
+                    if (composeView != null) {
+                        try {
+                            windowManager.removeView(composeView)
+                        } catch (_: Exception) {
+                        }
+                        composeView = null
+                    }
+                } else if (composeView == null && Settings.canDrawOverlays(this@DynamicIslandOverlayService)) {
+                    setupOverlayView()
                 }
                 delay(700L)
             }
