@@ -502,6 +502,9 @@ object IslandRepository {
             if (intent != null) {
                 intent.send()
                 true
+            } else if (call?.onMuteAction != null) {
+                call.onMuteAction.invoke()
+                true
             } else {
                 false
             }
@@ -525,6 +528,9 @@ object IslandRepository {
             val intent = call?.speakerIntent
             if (intent != null) {
                 intent.send()
+                true
+            } else if (call?.onSpeakerAction != null) {
+                call.onSpeakerAction.invoke()
                 true
             } else {
                 false
@@ -553,6 +559,25 @@ object IslandRepository {
                 }
             } catch (_: Exception) {
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun syncCallAudioState(context: Context) {
+        if (_uiState.value.call == null) return
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val muted = am.isMicrophoneMute
+            val speaker = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || am.isSpeakerphoneOn
+            } else {
+                am.isSpeakerphoneOn
+            }
+            _uiState.update { state ->
+                if (state.isCallMuted == muted && state.isCallSpeaker == speaker) state
+                else state.copy(isCallMuted = muted, isCallSpeaker = speaker)
+            }
+        } catch (_: Exception) {
         }
     }
 

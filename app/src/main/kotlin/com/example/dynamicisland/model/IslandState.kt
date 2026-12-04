@@ -84,7 +84,9 @@ data class CallActivity(
     val declineIntent: PendingIntent? = null,
     val muteIntent: PendingIntent? = null,
     val speakerIntent: PendingIntent? = null,
-    val contentIntent: PendingIntent? = null
+    val contentIntent: PendingIntent? = null,
+    val onMuteAction: (() -> Unit)? = null,
+    val onSpeakerAction: (() -> Unit)? = null
 )
 
 data class NotificationActivity(

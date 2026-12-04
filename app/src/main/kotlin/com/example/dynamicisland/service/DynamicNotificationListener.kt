@@ -1,6 +1,7 @@
 package com.example.dynamicisland.service
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -16,10 +17,16 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.model.CallActivity
@@ -344,8 +351,16 @@ class DynamicNotificationListener : NotificationListenerService() {
         val isCallCategory = notification.category == Notification.CATEGORY_CALL
         val isCallStyle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             extras?.getString(Notification.EXTRA_TEMPLATE)?.contains("CallStyle") == true
+        val isDialerOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 &&
+            pkg in setOf(
+                "com.android.incallui",
+                "com.vivo.incallui",
+                "com.google.android.dialer",
+                "com.android.dialer",
+                "com.samsung.android.incallui"
+            )
 
-        if (isCallCategory || isCallStyle) {
+        if (isCallCategory || isCallStyle || isDialerOngoing) {
             val actions = notification.actions.orEmpty()
             val answerAction = actions.firstOrNull { act ->
                 val label = act.title?.toString()?.lowercase().orEmpty()
@@ -364,9 +379,29 @@ class DynamicNotificationListener : NotificationListenerService() {
                 val label = act.title?.toString()?.lowercase().orEmpty()
                 label.contains("speaker") || label.contains("hands-free") ||
                     label.contains("handsfree") || label.contains("loudspeaker") ||
-                    label.contains("audio")
+                    label.contains("audio") || label.contains("earpiece")
             }
-            val isIncoming = answerAction != null
+            @Suppress("DEPRECATION")
+            val remoteActions = if (muteAction == null || speakerAction == null) {
+                extractRemoteViewCallActions(pkg, notification)
+            } else {
+                Pair(null, null)
+            }
+            val extraAnswer = if (Build.VERSION.SDK_INT >= 34) {
+                extras?.getParcelable("android.answerIntent", PendingIntent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras?.getParcelable("android.answerIntent") as? PendingIntent
+            }
+            val extraDecline = if (Build.VERSION.SDK_INT >= 34) {
+                extras?.getParcelable("android.declineIntent", PendingIntent::class.java)
+                    ?: extras?.getParcelable("android.hangUpIntent", PendingIntent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                (extras?.getParcelable("android.declineIntent") as? PendingIntent)
+                    ?: (extras?.getParcelable("android.hangUpIntent") as? PendingIntent)
+            }
+            val isIncoming = answerAction != null || extraAnswer != null
 
             val callStartMs = if (notification.`when` > 0L) notification.`when` else System.currentTimeMillis()
             IslandRepository.updateCall(
@@ -379,13 +414,16 @@ class DynamicNotificationListener : NotificationListenerService() {
                     isOngoing = !isIncoming,
                     startTimeMs = callStartMs,
                     avatar = extractAppIcon(pkg),
-                    answerIntent = answerAction?.actionIntent,
-                    declineIntent = declineAction?.actionIntent,
+                    answerIntent = answerAction?.actionIntent ?: extraAnswer,
+                    declineIntent = declineAction?.actionIntent ?: extraDecline,
                     muteIntent = muteAction?.actionIntent,
                     speakerIntent = speakerAction?.actionIntent,
-                    contentIntent = notification.contentIntent
+                    contentIntent = notification.contentIntent,
+                    onMuteAction = remoteActions.first,
+                    onSpeakerAction = remoteActions.second
                 )
             )
+            IslandRepository.syncCallAudioState(this)
             return
         }
 
@@ -457,5 +495,70 @@ class DynamicNotificationListener : NotificationListenerService() {
         drawable.setBounds(0, 0, sizePx, sizePx)
         drawable.draw(canvas)
         return bitmap
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractRemoteViewCallActions(
+        pkg: String,
+        notification: Notification
+    ): Pair<(() -> Unit)?, (() -> Unit)?> {
+        val rv = notification.bigContentView ?: notification.contentView ?: notification.headsUpContentView
+            ?: return Pair(null, null)
+        return try {
+            val pkgRes = try {
+                createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY).resources
+            } catch (_: Exception) {
+                null
+            }
+            val container = FrameLayout(this)
+            val root = rv.apply(this, container)
+            var muteView: View? = null
+            var speakerView: View? = null
+
+            fun walk(v: View) {
+                val desc = v.contentDescription?.toString()?.lowercase().orEmpty()
+                val text = (v as? TextView)?.text?.toString()?.lowercase().orEmpty()
+                val idName = if (v.id != View.NO_ID && pkgRes != null) {
+                    try {
+                        pkgRes.getResourceEntryName(v.id).lowercase()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                } else ""
+                val combined = "$desc $text $idName"
+
+                if (muteView == null && (combined.contains("mute") || combined.contains("mic"))) {
+                    if (v.isClickable || v.hasOnClickListeners()) muteView = v
+                }
+                if (speakerView == null && (
+                        combined.contains("speaker") ||
+                            combined.contains("handsfree") ||
+                            combined.contains("hands-free") ||
+                            combined.contains("loudspeaker") ||
+                            combined.contains("earpiece") ||
+                            combined.contains("audio")
+                        )
+                ) {
+                    if (v.isClickable || v.hasOnClickListeners()) speakerView = v
+                }
+                if (v is ViewGroup) {
+                    for (i in 0 until v.childCount) {
+                        walk(v.getChildAt(i))
+                    }
+                }
+            }
+            walk(root)
+
+            val mainHandler = Handler(Looper.getMainLooper())
+            val muteCallback: (() -> Unit)? = muteView?.let { target ->
+                { mainHandler.post { try { target.performClick() } catch (_: Exception) {} } }
+            }
+            val speakerCallback: (() -> Unit)? = speakerView?.let { target ->
+                { mainHandler.post { try { target.performClick() } catch (_: Exception) {} } }
+            }
+            Pair(muteCallback, speakerCallback)
+        } catch (_: Throwable) {
+            Pair(null, null)
+        }
     }
 }

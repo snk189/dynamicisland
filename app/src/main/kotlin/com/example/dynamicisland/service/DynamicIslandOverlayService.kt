@@ -225,6 +225,9 @@ class DynamicIslandOverlayService : Service() {
                 } else if (composeView == null && Settings.canDrawOverlays(this@DynamicIslandOverlayService)) {
                     setupOverlayView()
                 }
+                if (IslandRepository.uiState.value.call != null) {
+                    IslandRepository.syncCallAudioState(this@DynamicIslandOverlayService)
+                }
                 delay(700L)
             }
         }
