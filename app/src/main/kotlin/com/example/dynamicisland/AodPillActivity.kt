@@ -7,6 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -62,7 +63,8 @@ import java.util.Locale
 
 class AodPillActivity : ComponentActivity(), SensorEventListener {
     private var sensorManager: SensorManager? = null
-    private var proximitySensor: Sensor? = null
+    private var proximitySensors: List<Sensor> = emptyList()
+    private var proximityWakeLock: PowerManager.WakeLock? = null
     private var isProximityNear by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +72,14 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
         IslandRepository.init(this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        proximitySensors = sensorManager?.getSensorList(Sensor.TYPE_PROXIMITY).orEmpty()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
+            proximityWakeLock = pm.newWakeLock(
+                PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                "DynamicIsland:AodProximity"
+            ).apply { setReferenceCounted(false) }
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -99,11 +108,9 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
 
             val showBattery = uiState.battery != null && (uiState.battery!!.isCharging || uiState.battery!!.level < 20)
             val showEnlarged = showBattery || uiState.timer != null
-            val onlyMusic = !showEnlarged && uiState.music != null && settings.showMusicPill && uiState.call == null
-            val extraMusicDownPx = if (onlyMusic) (5 * density.density).toInt() else 0
 
             val xOffPx = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density.density).toInt()
-            val yOffPx = (notch.topY + (settings.yOffsetDp * density.density).toInt() - 2 + extraMusicDownPx).coerceAtLeast(0)
+            val yOffPx = (notch.topY + (settings.yOffsetDp * density.density).toInt() - 2).coerceAtLeast(0)
 
             Box(
                 modifier = Modifier
@@ -149,14 +156,26 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
-        proximitySensor?.let { sensor ->
+        proximitySensors.forEach { sensor ->
             sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_FASTEST)
+        }
+        try {
+            if (proximityWakeLock?.isHeld == false) {
+                proximityWakeLock?.acquire(10 * 60 * 1000L)
+            }
+        } catch (_: Exception) {
         }
     }
 
     override fun onPause() {
         super.onPause()
         sensorManager?.unregisterListener(this)
+        try {
+            if (proximityWakeLock?.isHeld == true) {
+                proximityWakeLock?.release()
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {

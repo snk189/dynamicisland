@@ -52,16 +52,18 @@ class DynamicAccessibilityService : AccessibilityService() {
         fun startNetworkToggle(context: Context) {
             val svc = instance
             if (svc == null) {
-                Toast.makeText(
-                    context,
-                    "Enable Accessibility Service on Home tab for 4G/5G script",
-                    Toast.LENGTH_SHORT
-                ).show()
-                try {
-                    context.startActivity(
-                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } catch (_: Exception) {
+                val intents = listOf(
+                    Intent(Settings.ACTION_DATA_ROAMING_SETTINGS),
+                    Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS),
+                    Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                )
+                for (intent in intents) {
+                    try {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                        return
+                    } catch (_: Exception) {
+                    }
                 }
                 return
             }
