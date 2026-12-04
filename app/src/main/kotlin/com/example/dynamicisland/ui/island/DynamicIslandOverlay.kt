@@ -270,15 +270,24 @@ fun DynamicIslandOverlay() {
         label = "batteryGreenC"
     )
 
-    val isBatteryFull = (uiState.battery?.level ?: 0) >= 100
+    val batteryLevel = uiState.battery?.level ?: 50
+    val isBatteryFull = batteryLevel >= 100
+    val isBatteryLow = batteryLevel < 20
     val batteryChargeBlueA = Color(0xFF00E5FF)
     val batteryChargeBlueB = Color(0xFF32ADE6)
     val batteryChargeBlueC = Color(0xFF64D2FF)
+    val batteryAmberA = Color(0xFFFF9F0A)
+    val batteryAmberB = Color(0xFFFFB300)
+    val batteryAmberC = Color(0xFFFF6D00)
 
     val accentColor = when (primaryTab) {
         ActiveIslandTab.MUSIC -> musicLightA
         ActiveIslandTab.CALL -> callYellowA
-        ActiveIslandTab.BATTERY -> if (isBatteryFull) batteryGreenA else batteryChargeBlueA
+        ActiveIslandTab.BATTERY -> when {
+            isBatteryFull -> batteryGreenA
+            isBatteryLow -> batteryAmberA
+            else -> batteryChargeBlueA
+        }
         ActiveIslandTab.BLUETOOTH -> Color(0xFF0A84FF)
         ActiveIslandTab.TIMER -> Color(0xFFFF9F0A)
         ActiveIslandTab.NOTIFICATION -> Color(0xFF5E5CE6)
@@ -288,9 +297,10 @@ fun DynamicIslandOverlay() {
     val ringColors = when {
         primaryTab == ActiveIslandTab.MUSIC && settings.showMusicGlow -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
         primaryTab == ActiveIslandTab.CALL && settings.showCallGlow -> listOf(callYellowA, callYellowB, callYellowC, callYellowA)
-        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> {
-            if (isBatteryFull) listOf(batteryGreenA, batteryGreenB, batteryGreenC, batteryGreenA)
-            else listOf(batteryChargeBlueA, batteryChargeBlueB, batteryChargeBlueC, batteryChargeBlueA)
+        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> when {
+            isBatteryFull -> listOf(batteryGreenA, batteryGreenB, batteryGreenC, batteryGreenA)
+            isBatteryLow -> listOf(batteryAmberA, batteryAmberB, batteryAmberC, batteryAmberA)
+            else -> listOf(batteryChargeBlueA, batteryChargeBlueB, batteryChargeBlueC, batteryChargeBlueA)
         }
         else -> null
     }

@@ -211,18 +211,23 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState, showMusic: Boolean) {
     val music = uiState.music
     val call = uiState.call
 
-    val shape = RoundedCornerShape(26.dp)
+    val showFullMusic = music != null && showMusic
+    val pillWidth = if (showFullMusic) 346.dp else 276.dp
+    val shape = RoundedCornerShape(if (showFullMusic) 30.dp else 26.dp)
     Column(
         modifier = Modifier
-            .width(276.dp)
+            .width(pillWidth)
             .clip(shape)
             .background(Color(0xFF0A0A0C))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .pointerInput(Unit) {
                 detectTapGestures { /* Keep lock-screen pill open when tapping inside */ }
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(
+                horizontal = if (showFullMusic) 18.dp else 14.dp,
+                vertical = if (showFullMusic) 14.dp else 10.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(if (showFullMusic) 10.dp else 8.dp)
     ) {
         if (timer != null) {
             val mins = timer.remainingSeconds / 60
@@ -276,11 +281,11 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState, showMusic: Boolean) {
             }
         }
 
-        if (battery != null && (battery.isCharging || timer != null || (call == null && music?.isPlaying != true))) {
+        if (battery != null && (battery.isCharging || battery.level < 20 || timer != null || (call == null && !showFullMusic))) {
             val batColor = when {
                 battery.level >= 100 -> Color(0xFF00E676)
-                battery.isCharging -> Color(0xFF00E5FF)
                 battery.level < 20 -> Color(0xFFFF9F0A)
+                battery.isCharging -> Color(0xFF00E5FF)
                 else -> Color(0xFF64D2FF)
             }
             Row(
