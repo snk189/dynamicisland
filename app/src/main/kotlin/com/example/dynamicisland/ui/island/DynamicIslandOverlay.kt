@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Favorite
@@ -108,6 +109,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dynamicisland.MainActivity
 import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.service.DynamicAccessibilityService
 import com.example.dynamicisland.model.ActiveIslandTab
 import com.example.dynamicisland.model.CallActivity
 import com.example.dynamicisland.model.IslandDisplayMode
@@ -722,71 +724,106 @@ private fun ExpandedContent(
                 }
             }
             null -> {
-                // Quick Hub when idle pill is tapped
-                Column {
-                    Text("Dynamic Island Hub", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Quick utilities & timers", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                val nowTime = remember {
+                    java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
+                }
+                val nowDate = remember {
+                    java.text.SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(java.util.Date())
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = nowTime,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        )
+                        Text(
+                            text = nowDate,
+                            color = Color(0xFF64D2FF),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .clickable(onClick = onOpenSettings)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // Enhanced Quick Utilities Bar
+        // Sleek Squircle Control Bar (No 1m timer; includes 4G/5G toggle)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            QuickChip(
+            QuickTile(
                 icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
                 label = "Torch",
                 active = uiState.isFlashlightOn,
+                activeColor = Color(0xFFFFD60A),
                 onClick = {
                     IslandRepository.bumpInteraction()
                     IslandRepository.toggleFlashlight(context)
                 }
             )
-            QuickChip(
+            QuickTile(
                 icon = Icons.Rounded.DoNotDisturbOn,
                 label = "DND",
                 active = uiState.isDndOn,
+                activeColor = Color(0xFFBF5AF2),
                 onClick = {
                     IslandRepository.bumpInteraction()
                     IslandRepository.toggleDnd(context)
                 }
             )
-            QuickChip(
+            QuickTile(
                 icon = Icons.Rounded.VolumeDown,
                 label = "Vol-",
                 active = false,
+                activeColor = Color(0xFF64D2FF),
                 onClick = {
                     IslandRepository.bumpInteraction()
                     IslandRepository.adjustMediaVolume(context, raise = false)
                 }
             )
-            QuickChip(
+            QuickTile(
                 icon = Icons.Rounded.VolumeUp,
                 label = "Vol+",
                 active = false,
+                activeColor = Color(0xFF64D2FF),
                 onClick = {
                     IslandRepository.bumpInteraction()
                     IslandRepository.adjustMediaVolume(context, raise = true)
                 }
             )
-            QuickChip(
-                icon = Icons.Rounded.Timer,
-                label = "1m",
-                active = uiState.timer != null,
+            QuickTile(
+                icon = Icons.Rounded.CellTower,
+                label = "4G/5G",
+                active = false,
+                activeColor = Color(0xFF34C759),
                 onClick = {
                     IslandRepository.bumpInteraction()
-                    IslandRepository.startQuickTimer(60, "1 Min Timer")
+                    IslandRepository.setExpanded(false)
+                    DynamicAccessibilityService.startNetworkToggle(context)
                 }
-            )
-            QuickChip(
-                icon = Icons.Rounded.Settings,
-                label = "",
-                active = false,
-                onClick = onOpenSettings
             )
         }
     }
@@ -1331,32 +1368,41 @@ private fun ExpandedTimerCard(timer: TimerActivity) {
 }
 
 @Composable
-private fun QuickChip(
+private fun QuickTile(
     icon: ImageVector,
     label: String,
     active: Boolean,
+    activeColor: Color,
     onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
+            .width(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (active) activeColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+            .border(
+                width = 1.dp,
+                color = if (active) activeColor else Color.White.copy(alpha = 0.1f),
+                shape = RoundedCornerShape(16.dp)
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(vertical = 7.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color.Black else Color.White,
-            modifier = Modifier.size(14.dp)
+            tint = if (active) activeColor else Color.White,
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            color = if (active) Color.Black else Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            color = if (active) activeColor else Color.White.copy(alpha = 0.8f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
         )
     }
 }

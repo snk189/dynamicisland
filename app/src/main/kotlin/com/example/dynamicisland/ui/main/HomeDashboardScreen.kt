@@ -76,11 +76,13 @@ fun HomeDashboardScreen(
     hasPostNotifPerm: Boolean,
     hasUsageAccess: Boolean,
     hasAccessibility: Boolean,
+    hasBatteryExempt: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotifAccess: () -> Unit,
     onRequestPostNotif: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRequestAccessibility: () -> Unit,
+    onRequestBatteryExempt: () -> Unit,
     onToggleService: (Boolean) -> Unit
 ) {
     val settings by IslandRepository.settings.collectAsState()
@@ -247,6 +249,13 @@ fun HomeDashboardScreen(
                     subtitle = "Draws over status bar & notification shade",
                     granted = hasAccessibility,
                     onGrant = onRequestAccessibility
+                )
+
+                PermissionRow(
+                    title = "Unrestricted Battery (Keep Alive)",
+                    subtitle = "Prevents phone from killing the island in background",
+                    granted = hasBatteryExempt,
+                    onGrant = onRequestBatteryExempt
                 )
             }
         }

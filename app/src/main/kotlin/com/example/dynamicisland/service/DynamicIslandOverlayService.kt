@@ -212,12 +212,20 @@ class DynamicIslandOverlayService : Service() {
                         }
                     }
                     val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                    val shouldHide = isLandscape || DynamicAccessibilityService.isRunning ||
-                        (lastForegroundPkg != null && muted.contains(lastForegroundPkg))
-                    IslandRepository.setHiddenForForegroundApp(
-                        lastForegroundPkg != null && muted.contains(lastForegroundPkg)
-                    )
-                    composeView?.visibility = if (shouldHide) View.GONE else View.VISIBLE
+                    val isMutedFg = lastForegroundPkg != null && muted.contains(lastForegroundPkg)
+                    val shouldHide = isLandscape || DynamicAccessibilityService.isRunning || isMutedFg
+                    IslandRepository.setHiddenForForegroundApp(isMutedFg)
+                    if (shouldHide) {
+                        if (composeView != null) {
+                            try {
+                                windowManager.removeView(composeView)
+                            } catch (_: Exception) {
+                            }
+                            composeView = null
+                        }
+                    } else if (composeView == null && Settings.canDrawOverlays(this@DynamicIslandOverlayService)) {
+                        setupOverlayView()
+                    }
                 } catch (_: Exception) {
                 }
                 delay(700L)
@@ -230,7 +238,22 @@ class DynamicIslandOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (composeView == null && !DynamicAccessibilityService.isRunning) {
+            setupOverlayView()
+        }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (IslandRepository.settings.value.serviceEnabled && Settings.canDrawOverlays(this)) {
+            val restartIntent = Intent(applicationContext, DynamicIslandOverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                applicationContext.startForegroundService(restartIntent)
+            } else {
+                applicationContext.startService(restartIntent)
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")

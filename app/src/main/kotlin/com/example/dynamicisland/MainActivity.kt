@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private var hasPostNotifPerm by mutableStateOf(true)
     private var hasUsageAccess by mutableStateOf(false)
     private var hasAccessibility by mutableStateOf(false)
+    private var hasBatteryExempt by mutableStateOf(true)
 
     private val postNotifLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -82,11 +84,13 @@ class MainActivity : ComponentActivity() {
                     hasPostNotifPerm = hasPostNotifPerm,
                     hasUsageAccess = hasUsageAccess,
                     hasAccessibility = hasAccessibility,
+                    hasBatteryExempt = hasBatteryExempt,
                     onRequestOverlay = { openOverlayPermission() },
                     onRequestNotifAccess = { openNotificationListenerSettings() },
                     onRequestPostNotif = { requestPostNotification() },
                     onRequestUsageAccess = { openUsageAccessSettings() },
                     onRequestAccessibility = { openAccessibilitySettings() },
+                    onRequestBatteryExempt = { openBatteryOptimizationSettings() },
                     onToggleService = { enabled -> handleToggleService(enabled) }
                 )
             }
@@ -118,6 +122,21 @@ class MainActivity : ComponentActivity() {
         }
         hasUsageAccess = checkUsageStatsPermission()
         hasAccessibility = DynamicAccessibilityService.isRunning
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        hasBatteryExempt = pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun openBatteryOptimizationSettings() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
     }
 
     private fun openAccessibilitySettings() {
@@ -183,11 +202,13 @@ private fun DynamicIslandMainScaffold(
     hasPostNotifPerm: Boolean,
     hasUsageAccess: Boolean,
     hasAccessibility: Boolean,
+    hasBatteryExempt: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotifAccess: () -> Unit,
     onRequestPostNotif: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRequestAccessibility: () -> Unit,
+    onRequestBatteryExempt: () -> Unit,
     onToggleService: (Boolean) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -253,11 +274,13 @@ private fun DynamicIslandMainScaffold(
                     hasPostNotifPerm = hasPostNotifPerm,
                     hasUsageAccess = hasUsageAccess,
                     hasAccessibility = hasAccessibility,
+                    hasBatteryExempt = hasBatteryExempt,
                     onRequestOverlay = onRequestOverlay,
                     onRequestNotifAccess = onRequestNotifAccess,
                     onRequestPostNotif = onRequestPostNotif,
                     onRequestUsageAccess = onRequestUsageAccess,
                     onRequestAccessibility = onRequestAccessibility,
+                    onRequestBatteryExempt = onRequestBatteryExempt,
                     onToggleService = onToggleService
                 )
                 1 -> GestureManagerScreen()
