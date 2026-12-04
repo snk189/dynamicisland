@@ -1,5 +1,10 @@
 package com.example.dynamicisland
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -7,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,10 +38,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -48,12 +57,20 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.dynamicisland.data.IslandRepository
 import com.example.dynamicisland.model.IslandUiState
+import com.example.dynamicisland.ui.island.ExpandedMusicCard
 import java.util.Locale
 
-class AodPillActivity : ComponentActivity() {
+class AodPillActivity : ComponentActivity(), SensorEventListener {
+    private var sensorManager: SensorManager? = null
+    private var proximitySensor: Sensor? = null
+    private var isProximityNear by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         IslandRepository.init(this)
+
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -65,13 +82,8 @@ class AodPillActivity : ComponentActivity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-
-        window.attributes = window.attributes.apply {
-            screenBrightness = 0.25f
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateBrightness(near = false)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -92,27 +104,108 @@ class AodPillActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onDoubleTap = { finish() },
-                            onTap = { finish() }
-                        )
-                    }
+                    .then(
+                        if (isProximityNear) {
+                            Modifier.pointerInput(Unit) {
+                                awaitEachGesture {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        event.changes.forEach { it.consume() }
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures(
+                                    onDoubleTap = { finish() },
+                                    onTap = { finish() }
+                                )
+                            }
+                        }
+                    )
             ) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .offset { IntOffset(xOffPx, yOffPx) }
                 ) {
-                    LockScreenEnlargedPill(uiState)
+                    if (isProximityNear) {
+                        ProximityLockGuardPill()
+                    } else {
+                        LockScreenEnlargedPill(uiState, showMusic = settings.showMusicPill)
+                    }
                 }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        proximitySensor?.let { sensor ->
+            sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        sensorManager?.unregisterListener(this)
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event?.sensor?.type == Sensor.TYPE_PROXIMITY) {
+            val maxRange = event.sensor.maximumRange
+            val near = event.values[0] < maxRange
+            if (isProximityNear != near) {
+                isProximityNear = near
+                updateBrightness(near)
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    private fun updateBrightness(near: Boolean) {
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (near) 0.01f else 0.25f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
         }
     }
 }
 
 @Composable
-private fun LockScreenEnlargedPill(uiState: IslandUiState) {
+private fun ProximityLockGuardPill() {
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        modifier = Modifier
+            .width(260.dp)
+            .clip(shape)
+            .background(Color(0xFF0A0A0C))
+            .border(1.dp, Color(0xFFFF9F0A).copy(alpha = 0.45f), shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Lock,
+            contentDescription = null,
+            tint = Color(0xFFFF9F0A),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Pocket Guard • Touch Locked",
+            color = Color.White.copy(alpha = 0.78f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun LockScreenEnlargedPill(uiState: IslandUiState, showMusic: Boolean) {
     val timer = uiState.timer
     val battery = uiState.battery
     val music = uiState.music
@@ -125,6 +218,9 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
             .clip(shape)
             .background(Color(0xFF0A0A0C))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .pointerInput(Unit) {
+                detectTapGestures { /* Keep lock-screen pill open when tapping inside */ }
+            }
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -256,38 +352,8 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
             }
         }
 
-        if (music != null && music.isPlaying) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = Color(0xFF00E5FF),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = music.title,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (music.artist.isNotBlank()) {
-                        Text(
-                            text = music.artist,
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+        if (music != null && showMusic) {
+            ExpandedMusicCard(music = music, accentColor = Color(0xFF00E5FF))
         }
     }
 }

@@ -917,7 +917,7 @@ private fun ExpandedContent(
 }
 
 @Composable
-private fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
+internal fun ExpandedMusicCard(music: MusicActivity, accentColor: Color) {
     val liveProgress = if (music.durationMs > 0L) {
         (music.positionMs.toFloat() / music.durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
