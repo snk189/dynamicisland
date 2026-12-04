@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FlashlightOff
@@ -65,6 +66,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -179,7 +181,7 @@ fun DynamicIslandOverlay() {
             ActiveIslandTab.MUSIC -> 196.dp
             ActiveIslandTab.CALL -> 158.dp
             ActiveIslandTab.NOTIFICATION -> 164.dp
-            else -> 188.dp
+            else -> 212.dp
         }
     }
 
@@ -351,22 +353,42 @@ fun DynamicIslandOverlay() {
                 }
             )
             .pointerInput(Unit) {
+                var lastTapTime = 0L
                 detectTapGestures(
-                    onTap = {
-                        if (currentSettings.hapticFeedback) {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
+                    onPress = {
+                        // Immediate tactile response without waiting for double-tap timeout
                         if (currentMode == IslandDisplayMode.IDLE_PILL) {
-                            IslandRepository.openFromPunchHole()
+                            val now = System.currentTimeMillis()
+                            if (now - lastTapTime < 280L) {
+                                lastTapTime = 0L
+                                if (currentSettings.hapticFeedback) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                }
+                                IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
+                            } else {
+                                lastTapTime = now
+                                if (tryAwaitRelease()) {
+                                    if (currentSettings.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    }
+                                    IslandRepository.openFromPunchHole()
+                                }
+                            }
                         } else {
-                            IslandRepository.setExpanded(!currentExpanded)
+                            if (tryAwaitRelease()) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastTapTime < 280L) {
+                                    lastTapTime = 0L
+                                    IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
+                                } else {
+                                    lastTapTime = now
+                                    if (currentSettings.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    }
+                                    IslandRepository.setExpanded(!currentExpanded)
+                                }
+                            }
                         }
-                    },
-                    onDoubleTap = {
-                        if (currentSettings.hapticFeedback) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        }
-                        IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
                     },
                     onLongPress = {
                         if (currentSettings.hapticFeedback) {
@@ -742,119 +764,120 @@ private fun ExpandedContent(
                         Text(
                             text = nowTime,
                             color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
                             letterSpacing = (-0.5).sp
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = nowAmPm,
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
+                            color = Color(0xFF64D2FF),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
                             modifier = Modifier.padding(bottom = 3.dp)
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = nowDate.uppercase(Locale.getDefault()),
-                            color = Color.White.copy(alpha = 0.45f),
+                            color = Color.White.copy(alpha = 0.55f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.8.sp,
                             modifier = Modifier.padding(bottom = 3.dp)
                         )
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF1C1C20))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.1f), CircleShape)
-                            .clickable(onClick = onOpenSettings)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF32ADE6).copy(alpha = 0.22f))
+                                .border(0.75.dp, Color(0xFF32ADE6).copy(alpha = 0.5f), CircleShape)
+                                .clickable {
+                                    IslandRepository.setGesturePadOpen(true)
+                                }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Draw,
+                                contentDescription = "Gesture Pad",
+                                tint = Color(0xFF64D2FF),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E222D))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                .clickable(onClick = onOpenSettings)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Refined Apple Monochrome + Single-Dot Control Center Pills
-        Column(
+        // Unified Master Volume Slider (Controls Ring + Alarm + Music + Notifications)
+        MasterVolumeSlider()
+
+        // Cool Aurora Control Center Shortcuts
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ControlCenterButton(
-                    icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                    label = if (uiState.isFlashlightOn) "Torch On" else "Torch",
-                    active = uiState.isFlashlightOn,
-                    dotColor = Color(0xFFFFD60A),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        IslandRepository.bumpInteraction()
-                        IslandRepository.toggleFlashlight(context)
-                    }
-                )
-                ControlCenterButton(
-                    icon = Icons.Rounded.DoNotDisturbOn,
-                    label = if (uiState.isDndOn) "DND On" else "Do Not Disturb",
-                    active = uiState.isDndOn,
-                    dotColor = Color(0xFFBF5AF2),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        IslandRepository.bumpInteraction()
-                        IslandRepository.toggleDnd(context)
-                    }
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ControlCenterButton(
-                    icon = Icons.Rounded.VolumeDown,
-                    label = "Vol −",
-                    active = false,
-                    dotColor = Color.White,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        IslandRepository.bumpInteraction()
-                        IslandRepository.adjustMediaVolume(context, raise = false)
-                    }
-                )
-                ControlCenterButton(
-                    icon = Icons.Rounded.VolumeUp,
-                    label = "Vol +",
-                    active = false,
-                    dotColor = Color.White,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        IslandRepository.bumpInteraction()
-                        IslandRepository.adjustMediaVolume(context, raise = true)
-                    }
-                )
-                ControlCenterButton(
-                    icon = Icons.Rounded.CellTower,
-                    label = "4G / 5G",
-                    active = false,
-                    dotColor = Color(0xFF34C759),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        IslandRepository.bumpInteraction()
-                        IslandRepository.setExpanded(false)
-                        DynamicAccessibilityService.startNetworkToggle(context)
-                    }
-                )
-            }
+            ControlCenterButton(
+                icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                label = if (uiState.isFlashlightOn) "On" else "Torch",
+                active = uiState.isFlashlightOn,
+                accentColor = Color(0xFFFFB300),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.toggleFlashlight(context)
+                }
+            )
+            ControlCenterButton(
+                icon = Icons.Rounded.DoNotDisturbOn,
+                label = if (uiState.isDndOn) "DND" else "DND",
+                active = uiState.isDndOn,
+                accentColor = Color(0xFFBF5AF2),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.toggleDnd(context)
+                }
+            )
+            ControlCenterButton(
+                icon = Icons.Rounded.CellTower,
+                label = "4G/5G",
+                active = false,
+                accentColor = Color(0xFF30D158),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    IslandRepository.bumpInteraction()
+                    IslandRepository.setExpanded(false)
+                    DynamicAccessibilityService.startNetworkToggle(context)
+                }
+            )
+            ControlCenterButton(
+                icon = Icons.Rounded.Draw,
+                label = "Draw",
+                active = false,
+                accentColor = Color(0xFF32ADE6),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    IslandRepository.setGesturePadOpen(true)
+                }
+            )
         }
     }
 }
@@ -1398,52 +1421,140 @@ private fun ExpandedTimerCard(timer: TimerActivity) {
 }
 
 @Composable
+private fun MasterVolumeSlider() {
+    val context = LocalContext.current
+    var volFraction by remember { mutableFloatStateOf(IslandRepository.getMasterVolumeFraction(context)) }
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    val clamped = volFraction.coerceIn(0f, 1f)
+    val isMuted = clamped <= 0.02f
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(Color(0xFF181B24))
+            .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(19.dp))
+            .padding(horizontal = 10.dp)
+    ) {
+        Icon(
+            imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+            contentDescription = "Mute All Volume",
+            tint = if (isMuted) Color(0xFFFF453A) else Color(0xFF64D2FF),
+            modifier = Modifier
+                .size(18.dp)
+                .clickable {
+                    IslandRepository.bumpInteraction()
+                    val next = if (isMuted) 0.6f else 0f
+                    volFraction = next
+                    IslandRepository.setMasterVolumeFraction(context, next)
+                }
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .weight(1f)
+                .height(24.dp)
+                .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        IslandRepository.bumpInteraction()
+                        val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                        volFraction = f
+                        IslandRepository.setMasterVolumeFraction(context, f)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            IslandRepository.bumpInteraction()
+                            val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                            volFraction = f
+                            IslandRepository.setMasterVolumeFraction(context, f)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            IslandRepository.bumpInteraction()
+                            val f = (change.position.x / widthPx).coerceIn(0f, 1f)
+                            volFraction = f
+                            IslandRepository.setMasterVolumeFraction(context, f)
+                        }
+                    )
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(clamped)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF32ADE6), Color(0xFF5E5CE6), Color(0xFFBF5AF2))
+                            )
+                        )
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "${(clamped * 100).toInt()}%",
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.width(32.dp)
+        )
+    }
+}
+
+@Composable
 private fun ControlCenterButton(
     icon: ImageVector,
     label: String,
     active: Boolean,
-    dotColor: Color,
+    accentColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(42.dp)
-            .clip(CircleShape)
-            .background(if (active) Color.White else Color(0xFF1C1C20))
+            .height(50.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (active) accentColor.copy(alpha = 0.28f) else Color(0xFF181B24)
+            )
             .border(
-                width = 0.75.dp,
-                color = if (active) Color.White else Color.White.copy(alpha = 0.08f),
-                shape = CircleShape
+                width = 1.dp,
+                color = if (active) accentColor else accentColor.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color.Black else Color.White.copy(alpha = 0.9f),
-            modifier = Modifier.size(16.dp)
+            tint = if (active) accentColor else accentColor.copy(alpha = 0.9f),
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            color = if (active) Color.Black else Color.White.copy(alpha = 0.9f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
-        if (active) {
-            Spacer(Modifier.width(5.dp))
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-        }
     }
 }
 

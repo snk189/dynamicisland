@@ -582,6 +582,39 @@ object IslandRepository {
         }
     }
 
+    fun getMasterVolumeFraction(context: Context): Float {
+        return try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_RING).coerceAtLeast(1)
+            val cur = am.getStreamVolume(AudioManager.STREAM_RING)
+            (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+        } catch (_: Exception) {
+            0.5f
+        }
+    }
+
+    fun setMasterVolumeFraction(context: Context, fraction: Float) {
+        val f = fraction.coerceIn(0f, 1f)
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val streams = intArrayOf(
+                AudioManager.STREAM_RING,
+                AudioManager.STREAM_ALARM,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.STREAM_NOTIFICATION
+            )
+            for (stream in streams) {
+                try {
+                    val max = am.getStreamMaxVolume(stream)
+                    val target = if (f <= 0.02f) 0 else (f * max).toInt().coerceIn(0, max)
+                    am.setStreamVolume(stream, target, 0)
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     fun setGesturePadOpen(open: Boolean) {
         _uiState.update {
             it.copy(
