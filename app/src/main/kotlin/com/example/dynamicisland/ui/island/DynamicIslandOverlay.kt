@@ -257,6 +257,7 @@ fun DynamicIslandOverlay() {
     val currentExpanded by rememberUpdatedState(uiState.isExpanded)
     val currentSettings by rememberUpdatedState(settings)
     val currentPrimaryTab by rememberUpdatedState(primaryTab)
+    val currentMusic by rememberUpdatedState(uiState.music)
 
     Row(
         verticalAlignment = Alignment.Top,
@@ -269,26 +270,27 @@ fun DynamicIslandOverlay() {
                 bottom = if (mode == IslandDisplayMode.IDLE_PILL) 10.dp else 0.dp
             )
             .then(
-                if (mode == IslandDisplayMode.COMPACT) {
+                if (mode == IslandDisplayMode.COMPACT || mode == IslandDisplayMode.IDLE_PILL) {
                     Modifier.pointerInput(Unit) {
                         var totalDrag = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDrag = 0f },
                             onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
                             onDragEnd = {
-                                if (currentPrimaryTab == ActiveIslandTab.MUSIC) {
-                                    if (totalDrag < -45f) {
+                                val musicActive = currentMusic != null && currentSettings.showMusicPill
+                                if (currentPrimaryTab == ActiveIslandTab.MUSIC || (currentMode == IslandDisplayMode.IDLE_PILL && musicActive)) {
+                                    if (totalDrag < -40f) {
                                         if (currentSettings.hapticFeedback) {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         }
                                         IslandRepository.onMediaNext?.invoke()
-                                    } else if (totalDrag > 45f) {
+                                    } else if (totalDrag > 40f) {
                                         if (currentSettings.hapticFeedback) {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         }
                                         IslandRepository.onMediaPrevious?.invoke()
                                     }
-                                } else {
+                                } else if (currentMode == IslandDisplayMode.COMPACT) {
                                     if (totalDrag > 60f) {
                                         IslandRepository.cycleActiveTab(1)
                                     } else if (totalDrag < -60f) {
