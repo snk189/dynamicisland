@@ -362,9 +362,11 @@ class DynamicNotificationListener : NotificationListenerService() {
                 val label = act.title?.toString()?.lowercase().orEmpty()
                 label.contains("mute")
             }
-            val isIncoming = answerAction != null ||
-                text.lowercase().contains("incoming") ||
-                text.lowercase().contains("ringing")
+            val speakerAction = actions.firstOrNull { act ->
+                val label = act.title?.toString()?.lowercase().orEmpty()
+                label.contains("speaker")
+            }
+            val isIncoming = answerAction != null
 
             val callStartMs = if (notification.`when` > 0L) notification.`when` else System.currentTimeMillis()
             IslandRepository.updateCall(
@@ -380,6 +382,7 @@ class DynamicNotificationListener : NotificationListenerService() {
                     answerIntent = answerAction?.actionIntent,
                     declineIntent = declineAction?.actionIntent,
                     muteIntent = muteAction?.actionIntent,
+                    speakerIntent = speakerAction?.actionIntent,
                     contentIntent = notification.contentIntent
                 )
             )

@@ -302,7 +302,7 @@ object IslandRepository {
             }
             val existing = state.call
             val preservedStartTime = when {
-                existing != null && existing.key == call.key && existing.isOngoing && call.isOngoing ->
+                existing != null && (existing.key == call.key || existing.key == "phone_state_call") && existing.isOngoing && call.isOngoing ->
                     existing.startTimeMs
                 existing != null && existing.key == call.key && existing.isIncoming && call.isIncoming ->
                     existing.startTimeMs
@@ -509,9 +509,13 @@ object IslandRepository {
     }
 
     @Suppress("DEPRECATION")
-    fun toggleCallSpeaker(context: Context) {
+    fun toggleCallSpeaker(context: Context, call: CallActivity? = null) {
         val next = !_uiState.value.isCallSpeaker
         _uiState.update { it.copy(isCallSpeaker = next) }
+        try {
+            call?.speakerIntent?.send()
+        } catch (_: Exception) {
+        }
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {

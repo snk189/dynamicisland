@@ -19,6 +19,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -33,6 +34,7 @@ import com.example.dynamicisland.AodPillActivity
 import com.example.dynamicisland.MainActivity
 import com.example.dynamicisland.R
 import com.example.dynamicisland.data.IslandRepository
+import com.example.dynamicisland.model.CallActivity
 import com.example.dynamicisland.ui.island.DynamicIslandOverlay
 import com.example.dynamicisland.util.GestureStore
 import com.example.dynamicisland.util.NotchDetector
@@ -115,6 +117,43 @@ class DynamicIslandOverlayService : Service() {
                             }
                             context.startActivity(aodIntent)
                         } catch (_: Exception) {
+                        }
+                    }
+                }
+                TelephonyManager.ACTION_PHONE_STATE_CHANGED -> {
+                    val stateStr = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
+                    val curCall = IslandRepository.uiState.value.call
+                    when (stateStr) {
+                        TelephonyManager.EXTRA_STATE_RINGING -> {
+                            if (curCall == null) {
+                                IslandRepository.updateCall(
+                                    CallActivity(
+                                        key = "phone_state_call",
+                                        packageName = "com.android.dialer",
+                                        callerName = "Incoming Call",
+                                        callerSubtext = "Ringing",
+                                        isIncoming = true,
+                                        isOngoing = false
+                                    )
+                                )
+                            }
+                        }
+                        TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                            if (curCall == null || curCall.isIncoming) {
+                                IslandRepository.updateCall(
+                                    CallActivity(
+                                        key = curCall?.key ?: "phone_state_call",
+                                        packageName = curCall?.packageName ?: "com.android.dialer",
+                                        callerName = curCall?.callerName ?: "Active Call",
+                                        callerSubtext = "Ongoing Call",
+                                        isIncoming = false,
+                                        isOngoing = true
+                                    )
+                                )
+                            }
+                        }
+                        TelephonyManager.EXTRA_STATE_IDLE -> {
+                            IslandRepository.updateCall(null)
                         }
                     }
                 }
@@ -299,6 +338,7 @@ class DynamicIslandOverlayService : Service() {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
         }
         val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

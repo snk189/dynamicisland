@@ -83,6 +83,7 @@ data class CallActivity(
     val answerIntent: PendingIntent? = null,
     val declineIntent: PendingIntent? = null,
     val muteIntent: PendingIntent? = null,
+    val speakerIntent: PendingIntent? = null,
     val contentIntent: PendingIntent? = null
 )
 

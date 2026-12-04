@@ -150,11 +150,8 @@ fun DynamicIslandOverlay() {
 
     if (mode == IslandDisplayMode.HIDDEN) return
 
-    // Auto-collapse 3 seconds after last user inactivity (except incoming calls)
+    // Auto-collapse 3 seconds after last user inactivity
     LaunchedEffect(uiState.isExpanded, uiState.isCollapsedToPunchHole, primaryTab, uiState.interactionEpoch) {
-        val isIncomingCall = primaryTab == ActiveIslandTab.CALL && uiState.call?.isIncoming == true
-        if (isIncomingCall) return@LaunchedEffect
-
         if (uiState.isExpanded || mode == IslandDisplayMode.COMPACT) {
             delay(3000L)
             IslandRepository.setExpanded(false)
@@ -225,27 +222,39 @@ fun DynamicIslandOverlay() {
     )
     val callYellowA by glowTransition.animateColor(
         initialValue = Color(0xFFFFFF00),
-        targetValue = Color(0xFFFF6D00),
+        targetValue = Color(0xFFFFD600),
         animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "callYellowA"
     )
     val callYellowB by glowTransition.animateColor(
-        initialValue = Color(0xFFFFAB00),
-        targetValue = Color(0xFFFFFF8D),
+        initialValue = Color(0xFFFFF176),
+        targetValue = Color(0xFFFFEA00),
         animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "callYellowB"
     )
+    val callYellowC by glowTransition.animateColor(
+        initialValue = Color(0xFFFFEE58),
+        targetValue = Color(0xFFFDD835),
+        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "callYellowC"
+    )
     val batteryGreenA by glowTransition.animateColor(
         initialValue = Color(0xFF00E676),
-        targetValue = Color(0xFF76FF03),
+        targetValue = Color(0xFF00C853),
         animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "batteryGreenA"
     )
     val batteryGreenB by glowTransition.animateColor(
-        initialValue = Color(0xFF1DE9B6),
-        targetValue = Color(0xFFAEEA00),
+        initialValue = Color(0xFF69F0AE),
+        targetValue = Color(0xFF2E7D32),
         animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "batteryGreenB"
+    )
+    val batteryGreenC by glowTransition.animateColor(
+        initialValue = Color(0xFF00BFA5),
+        targetValue = Color(0xFF4CAF50),
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "batteryGreenC"
     )
 
     val accentColor = when (primaryTab) {
@@ -260,8 +269,8 @@ fun DynamicIslandOverlay() {
 
     val ringColors = when {
         primaryTab == ActiveIslandTab.MUSIC && settings.showMusicGlow -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
-        primaryTab == ActiveIslandTab.CALL && settings.showCallGlow -> listOf(callYellowA, callYellowB, Color(0xFFFFFF00), callYellowA)
-        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> listOf(batteryGreenA, batteryGreenB, Color(0xFF00E676), batteryGreenA)
+        primaryTab == ActiveIslandTab.CALL && settings.showCallGlow -> listOf(callYellowA, callYellowB, callYellowC, callYellowA)
+        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> listOf(batteryGreenA, batteryGreenB, batteryGreenC, batteryGreenA)
         else -> null
     }
 
@@ -1164,7 +1173,7 @@ private fun ExpandedCallCard(call: CallActivity) {
                     .background(if (uiState.isCallSpeaker) Color.White else Color.White.copy(alpha = 0.16f))
                     .clickable {
                         IslandRepository.bumpInteraction()
-                        IslandRepository.toggleCallSpeaker(context)
+                        IslandRepository.toggleCallSpeaker(context, call)
                     }
             ) {
                 Icon(
