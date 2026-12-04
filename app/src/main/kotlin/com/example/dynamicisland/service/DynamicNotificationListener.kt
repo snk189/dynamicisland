@@ -358,11 +358,13 @@ class DynamicNotificationListener : NotificationListenerService() {
             }
             val muteAction = actions.firstOrNull { act ->
                 val label = act.title?.toString()?.lowercase().orEmpty()
-                label.contains("mute")
+                label.contains("mute") || label.contains("mic")
             }
             val speakerAction = actions.firstOrNull { act ->
                 val label = act.title?.toString()?.lowercase().orEmpty()
-                label.contains("speaker")
+                label.contains("speaker") || label.contains("hands-free") ||
+                    label.contains("handsfree") || label.contains("loudspeaker") ||
+                    label.contains("audio")
             }
             val isIncoming = answerAction != null
 

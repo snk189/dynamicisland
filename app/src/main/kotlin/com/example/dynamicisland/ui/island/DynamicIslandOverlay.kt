@@ -180,8 +180,12 @@ fun DynamicIslandOverlay() {
         IslandDisplayMode.IDLE_PILL -> notchHeightDp * settings.heightScale
         IslandDisplayMode.COMPACT -> (notchHeightDp.coerceAtLeast(32.dp)) * settings.heightScale
         IslandDisplayMode.EXPANDED -> when (primaryTab) {
-            ActiveIslandTab.MUSIC -> 196.dp
-            ActiveIslandTab.CALL -> 158.dp
+            ActiveIslandTab.MUSIC,
+            ActiveIslandTab.CALL -> {
+                val bothCallAndMusic = uiState.call != null && uiState.music != null &&
+                    settings.showCallPill && settings.showMusicPill
+                if (bothCallAndMusic) 316.dp else if (primaryTab == ActiveIslandTab.MUSIC) 196.dp else 158.dp
+            }
             ActiveIslandTab.NOTIFICATION -> 164.dp
             ActiveIslandTab.BATTERY,
             ActiveIslandTab.TIMER,
@@ -266,10 +270,15 @@ fun DynamicIslandOverlay() {
         label = "batteryGreenC"
     )
 
+    val isBatteryFull = (uiState.battery?.level ?: 0) >= 100
+    val batteryChargeBlueA = Color(0xFF00E5FF)
+    val batteryChargeBlueB = Color(0xFF32ADE6)
+    val batteryChargeBlueC = Color(0xFF64D2FF)
+
     val accentColor = when (primaryTab) {
         ActiveIslandTab.MUSIC -> musicLightA
         ActiveIslandTab.CALL -> callYellowA
-        ActiveIslandTab.BATTERY -> batteryGreenA
+        ActiveIslandTab.BATTERY -> if (isBatteryFull) batteryGreenA else batteryChargeBlueA
         ActiveIslandTab.BLUETOOTH -> Color(0xFF0A84FF)
         ActiveIslandTab.TIMER -> Color(0xFFFF9F0A)
         ActiveIslandTab.NOTIFICATION -> Color(0xFF5E5CE6)
@@ -279,7 +288,10 @@ fun DynamicIslandOverlay() {
     val ringColors = when {
         primaryTab == ActiveIslandTab.MUSIC && settings.showMusicGlow -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
         primaryTab == ActiveIslandTab.CALL && settings.showCallGlow -> listOf(callYellowA, callYellowB, callYellowC, callYellowA)
-        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> listOf(batteryGreenA, batteryGreenB, batteryGreenC, batteryGreenA)
+        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> {
+            if (isBatteryFull) listOf(batteryGreenA, batteryGreenB, batteryGreenC, batteryGreenA)
+            else listOf(batteryChargeBlueA, batteryChargeBlueB, batteryChargeBlueC, batteryChargeBlueA)
+        }
         else -> null
     }
 
@@ -316,12 +328,7 @@ fun DynamicIslandOverlay() {
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
-            .padding(
-                start = if (mode == IslandDisplayMode.IDLE_PILL) 22.dp else 0.dp,
-                end = if (mode == IslandDisplayMode.IDLE_PILL) 22.dp else 0.dp,
-                top = 8.dp,
-                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp
-            )
+            .background(Color.Transparent)
             .pointerInput(Unit) {
                 var lastTapTime = 0L
                 awaitEachGesture {
@@ -421,6 +428,12 @@ fun DynamicIslandOverlay() {
                     }
                 }
             }
+            .padding(
+                start = if (mode == IslandDisplayMode.IDLE_PILL) 24.dp else 0.dp,
+                end = if (mode == IslandDisplayMode.IDLE_PILL) 24.dp else 0.dp,
+                top = 8.dp,
+                bottom = if (mode == IslandDisplayMode.IDLE_PILL) 20.dp else 0.dp
+            )
     ) {
         Box(
             modifier = Modifier
@@ -708,6 +721,7 @@ private fun ExpandedContent(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val settings by IslandRepository.settings.collectAsState()
 
     Column(
         modifier = Modifier
@@ -716,14 +730,17 @@ private fun ExpandedContent(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         when (tab) {
-            ActiveIslandTab.MUSIC -> {
-                uiState.music?.let { music ->
-                    ExpandedMusicCard(music = music, accentColor = accentColor)
-                }
-            }
+            ActiveIslandTab.MUSIC,
             ActiveIslandTab.CALL -> {
-                uiState.call?.let { call ->
-                    ExpandedCallCard(call = call)
+                val call = uiState.call
+                val music = uiState.music
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (call != null && settings.showCallPill) {
+                        ExpandedCallCard(call = call)
+                    }
+                    if (music != null && settings.showMusicPill) {
+                        ExpandedMusicCard(music = music, accentColor = Color(0xFF00E5FF))
+                    }
                 }
             }
             ActiveIslandTab.NOTIFICATION -> {
@@ -1221,6 +1238,7 @@ private fun RealtimeMusicScrubber(
 @Composable
 private fun ExpandedCallCard(call: CallActivity) {
     val context = LocalContext.current
+    val settings by IslandRepository.settings.collectAsState()
     val uiState by IslandRepository.uiState.collectAsState()
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1457,6 +1475,7 @@ private fun ExpandedTimerCard(timer: TimerActivity) {
 @Composable
 private fun MasterVolumeSlider() {
     val context = LocalContext.current
+    val settings by IslandRepository.settings.collectAsState()
     var volFraction by remember { mutableFloatStateOf(IslandRepository.getMasterVolumeFraction(context)) }
     var widthPx by remember { mutableFloatStateOf(1f) }
     val clamped = volFraction.coerceIn(0f, 1f)

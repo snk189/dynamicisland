@@ -497,14 +497,23 @@ object IslandRepository {
     fun toggleCallMute(context: Context, call: CallActivity? = null) {
         val next = !_uiState.value.isCallMuted
         _uiState.update { it.copy(isCallMuted = next) }
-        try {
-            call?.muteIntent?.send()
+        val sentIntent = try {
+            val intent = call?.muteIntent
+            if (intent != null) {
+                intent.send()
+                true
+            } else {
+                false
+            }
         } catch (_: Exception) {
+            false
         }
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.isMicrophoneMute = next
-        } catch (_: Exception) {
+        if (!sentIntent) {
+            try {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.isMicrophoneMute = next
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -512,28 +521,38 @@ object IslandRepository {
     fun toggleCallSpeaker(context: Context, call: CallActivity? = null) {
         val next = !_uiState.value.isCallSpeaker
         _uiState.update { it.copy(isCallSpeaker = next) }
-        try {
-            call?.speakerIntent?.send()
-        } catch (_: Exception) {
-        }
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                if (next) {
-                    val speaker = am.availableCommunicationDevices.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                    }
-                    if (speaker != null) am.setCommunicationDevice(speaker)
-                } else {
-                    am.clearCommunicationDevice()
-                    val earpiece = am.availableCommunicationDevices.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-                    }
-                    if (earpiece != null) am.setCommunicationDevice(earpiece)
-                }
+        val sentIntent = try {
+            val intent = call?.speakerIntent
+            if (intent != null) {
+                intent.send()
+                true
+            } else {
+                false
             }
-            am.isSpeakerphoneOn = next
         } catch (_: Exception) {
+            false
+        }
+        if (!sentIntent) {
+            try {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    if (next) {
+                        val speaker = am.availableCommunicationDevices.firstOrNull {
+                            it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                        }
+                        val ok = speaker != null && am.setCommunicationDevice(speaker)
+                        if (!ok) {
+                            am.isSpeakerphoneOn = true
+                        }
+                    } else {
+                        am.clearCommunicationDevice()
+                        am.isSpeakerphoneOn = false
+                    }
+                } else {
+                    am.isSpeakerphoneOn = next
+                }
+            } catch (_: Exception) {
+            }
         }
     }
 
