@@ -97,8 +97,13 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
             val uiState by IslandRepository.uiState.collectAsState()
             val density = LocalDensity.current
 
+            val showBattery = uiState.battery != null && (uiState.battery!!.isCharging || uiState.battery!!.level < 20)
+            val onlyMusic = uiState.music != null && settings.showMusicPill &&
+                uiState.timer == null && uiState.call == null && !showBattery
+            val extraMusicDownPx = if (onlyMusic) (5 * density.density).toInt() else 0
+
             val xOffPx = (notch.centerX - notch.screenWidth / 2) + (settings.xOffsetDp * density.density).toInt()
-            val yOffPx = (notch.topY + (settings.yOffsetDp * density.density).toInt() - 2).coerceAtLeast(0)
+            val yOffPx = (notch.topY + (settings.yOffsetDp * density.density).toInt() - 2 + extraMusicDownPx).coerceAtLeast(0)
 
             Box(
                 modifier = Modifier
@@ -143,7 +148,7 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         proximitySensor?.let { sensor ->
-            sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+            sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_FASTEST)
         }
     }
 
@@ -155,7 +160,8 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type == Sensor.TYPE_PROXIMITY) {
             val maxRange = event.sensor.maximumRange
-            val near = event.values[0] < maxRange
+            val threshold = if (maxRange > 0f) minOf(maxRange, 5f) else 1f
+            val near = event.values[0] < threshold
             if (isProximityNear != near) {
                 isProximityNear = near
                 updateBrightness(near)
@@ -166,8 +172,13 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun updateBrightness(near: Boolean) {
+        if (near) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         window.attributes = window.attributes.apply {
-            screenBrightness = if (near) 0.01f else 0.25f
+            screenBrightness = if (near) 0.0f else 0.25f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }

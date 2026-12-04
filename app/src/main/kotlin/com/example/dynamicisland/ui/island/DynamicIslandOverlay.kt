@@ -1224,7 +1224,14 @@ private fun RealtimeMusicScrubber(
 
                 drawPath(
                     path = wavePath,
-                    brush = Brush.horizontalGradient(listOf(accentColor, Color.White)),
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFF00E5FF),
+                            Color(0xFF5E5CE6),
+                            Color(0xFFFF2D55),
+                            Color(0xFFFFD60A)
+                        )
+                    ),
                     style = Stroke(width = if (isDragging) 9f else 7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
