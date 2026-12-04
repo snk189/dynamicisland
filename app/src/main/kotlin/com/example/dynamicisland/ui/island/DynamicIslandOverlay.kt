@@ -24,6 +24,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +183,10 @@ fun DynamicIslandOverlay() {
             ActiveIslandTab.MUSIC -> 196.dp
             ActiveIslandTab.CALL -> 158.dp
             ActiveIslandTab.NOTIFICATION -> 164.dp
-            else -> 212.dp
+            ActiveIslandTab.BATTERY,
+            ActiveIslandTab.TIMER,
+            ActiveIslandTab.BLUETOOTH -> 158.dp
+            null -> 224.dp
         }
     }
 
@@ -317,47 +322,83 @@ fun DynamicIslandOverlay() {
                 top = 8.dp,
                 bottom = if (mode == IslandDisplayMode.IDLE_PILL) 16.dp else 0.dp
             )
-            .then(
-                if (mode == IslandDisplayMode.COMPACT || mode == IslandDisplayMode.IDLE_PILL) {
-                    Modifier.pointerInput(Unit) {
-                        var totalDrag = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { totalDrag = 0f },
-                            onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
-                            onDragEnd = {
-                                val musicActive = currentMusic != null && currentSettings.showMusicPill
-                                if (currentPrimaryTab == ActiveIslandTab.MUSIC || (currentMode == IslandDisplayMode.IDLE_PILL && musicActive)) {
-                                    if (totalDrag < -40f) {
-                                        if (currentSettings.hapticFeedback) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        }
-                                        IslandRepository.onMediaNext?.invoke()
-                                    } else if (totalDrag > 40f) {
-                                        if (currentSettings.hapticFeedback) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        }
-                                        IslandRepository.onMediaPrevious?.invoke()
-                                    }
-                                } else if (currentMode == IslandDisplayMode.COMPACT) {
-                                    if (totalDrag > 60f) {
-                                        IslandRepository.cycleActiveTab(1)
-                                    } else if (totalDrag < -60f) {
-                                        IslandRepository.dismissCurrentActivity()
-                                    }
-                                }
-                            }
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-            )
             .pointerInput(Unit) {
                 var lastTapTime = 0L
-                detectTapGestures(
-                    onPress = {
-                        // Immediate tactile response without waiting for double-tap timeout
-                        if (currentMode == IslandDisplayMode.IDLE_PILL) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    val downId = down.id
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lastX = down.position.x
+                    var lastY = down.position.y
+                    var isLongPress = false
+                    var releaseConsumed = false
+                    val downTime = System.currentTimeMillis()
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == downId } ?: event.changes.firstOrNull()
+                        if (change == null) break
+                        if (!change.pressed) {
+                            releaseConsumed = change.isConsumed
+                            break
+                        }
+                        if (change.isConsumed) {
+                            releaseConsumed = true
+                            break
+                        }
+                        val dx = change.position.x - lastX
+                        val dy = change.position.y - lastY
+                        totalDx += dx
+                        totalDy += dy
+                        lastX = change.position.x
+                        lastY = change.position.y
+
+                        if (kotlin.math.abs(totalDx) > 35f || kotlin.math.abs(totalDy) > 35f) {
+                            change.consume()
+                        }
+                        if (!isLongPress &&
+                            kotlin.math.abs(totalDx) < 25f &&
+                            kotlin.math.abs(totalDy) < 25f &&
+                            System.currentTimeMillis() - downTime > 500L
+                        ) {
+                            isLongPress = true
+                            if (currentSettings.hapticFeedback) {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            }
+                            IslandRepository.executeGestureAction(context, currentSettings.longPressAction)
+                        }
+                    }
+
+                    if (!isLongPress && !releaseConsumed) {
+                        val absDx = kotlin.math.abs(totalDx)
+                        val absDy = kotlin.math.abs(totalDy)
+                        if (absDx > 45f && absDx > absDy &&
+                            (currentMode == IslandDisplayMode.COMPACT || currentMode == IslandDisplayMode.IDLE_PILL)
+                        ) {
+                            val musicActive = currentMusic != null && currentSettings.showMusicPill
+                            if (currentPrimaryTab == ActiveIslandTab.MUSIC ||
+                                (currentMode == IslandDisplayMode.IDLE_PILL && musicActive)
+                            ) {
+                                if (totalDx < -45f) {
+                                    if (currentSettings.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    }
+                                    IslandRepository.onMediaNext?.invoke()
+                                } else if (totalDx > 45f) {
+                                    if (currentSettings.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    }
+                                    IslandRepository.onMediaPrevious?.invoke()
+                                }
+                            } else if (currentMode == IslandDisplayMode.COMPACT) {
+                                if (totalDx > 60f) {
+                                    IslandRepository.cycleActiveTab(1)
+                                } else if (totalDx < -60f) {
+                                    IslandRepository.dismissCurrentActivity()
+                                }
+                            }
+                        } else if (absDx < 45f && absDy < 45f) {
                             val now = System.currentTimeMillis()
                             if (now - lastTapTime < 280L) {
                                 lastTapTime = 0L
@@ -367,36 +408,18 @@ fun DynamicIslandOverlay() {
                                 IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
                             } else {
                                 lastTapTime = now
-                                if (tryAwaitRelease()) {
-                                    if (currentSettings.hapticFeedback) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
-                                    IslandRepository.openFromPunchHole()
+                                if (currentSettings.hapticFeedback) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 }
-                            }
-                        } else {
-                            if (tryAwaitRelease()) {
-                                val now = System.currentTimeMillis()
-                                if (now - lastTapTime < 280L) {
-                                    lastTapTime = 0L
-                                    IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
+                                if (currentMode == IslandDisplayMode.IDLE_PILL) {
+                                    IslandRepository.openFromPunchHole()
                                 } else {
-                                    lastTapTime = now
-                                    if (currentSettings.hapticFeedback) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
                                     IslandRepository.setExpanded(!currentExpanded)
                                 }
                             }
                         }
-                    },
-                    onLongPress = {
-                        if (currentSettings.hapticFeedback) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        }
-                        IslandRepository.executeGestureAction(context, currentSettings.longPressAction)
                     }
-                )
+                }
             }
     ) {
         Box(
@@ -823,61 +846,72 @@ private fun ExpandedContent(
                         }
                     }
                 }
+
+                // Unified Master Volume Slider (Normal Quick Hub only)
+                MasterVolumeSlider()
+
+                // Cool Aurora Control Center Shortcuts (Normal Quick Hub only)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ControlCenterButton(
+                        icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                        label = if (uiState.isFlashlightOn) "On" else "Torch",
+                        active = uiState.isFlashlightOn,
+                        accentColor = Color(0xFFFFB300),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            IslandRepository.bumpInteraction()
+                            IslandRepository.toggleFlashlight(context)
+                        }
+                    )
+                    ControlCenterButton(
+                        icon = Icons.Rounded.DoNotDisturbOn,
+                        label = "DND",
+                        active = uiState.isDndOn,
+                        accentColor = Color(0xFFBF5AF2),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            IslandRepository.bumpInteraction()
+                            IslandRepository.toggleDnd(context)
+                        }
+                    )
+                    ControlCenterButton(
+                        icon = Icons.Rounded.CellTower,
+                        label = "4G/5G",
+                        active = false,
+                        accentColor = Color(0xFF30D158),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            IslandRepository.bumpInteraction()
+                            IslandRepository.setExpanded(false)
+                            DynamicAccessibilityService.startNetworkToggle(context)
+                        }
+                    )
+                    ControlCenterButton(
+                        icon = Icons.Rounded.Timer,
+                        label = "25m",
+                        active = uiState.timer != null,
+                        accentColor = Color(0xFFFF9F0A),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            IslandRepository.bumpInteraction()
+                            IslandRepository.startQuickTimer(1500, "25m Timer")
+                        }
+                    )
+                    ControlCenterButton(
+                        icon = Icons.Rounded.Draw,
+                        label = "Draw",
+                        active = false,
+                        accentColor = Color(0xFF32ADE6),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            IslandRepository.setGesturePadOpen(true)
+                        }
+                    )
+                }
             }
-        }
-
-        // Unified Master Volume Slider (Controls Ring + Alarm + Music + Notifications)
-        MasterVolumeSlider()
-
-        // Cool Aurora Control Center Shortcuts
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ControlCenterButton(
-                icon = if (uiState.isFlashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                label = if (uiState.isFlashlightOn) "On" else "Torch",
-                active = uiState.isFlashlightOn,
-                accentColor = Color(0xFFFFB300),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.toggleFlashlight(context)
-                }
-            )
-            ControlCenterButton(
-                icon = Icons.Rounded.DoNotDisturbOn,
-                label = if (uiState.isDndOn) "DND" else "DND",
-                active = uiState.isDndOn,
-                accentColor = Color(0xFFBF5AF2),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.toggleDnd(context)
-                }
-            )
-            ControlCenterButton(
-                icon = Icons.Rounded.CellTower,
-                label = "4G/5G",
-                active = false,
-                accentColor = Color(0xFF30D158),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    IslandRepository.bumpInteraction()
-                    IslandRepository.setExpanded(false)
-                    DynamicAccessibilityService.startNetworkToggle(context)
-                }
-            )
-            ControlCenterButton(
-                icon = Icons.Rounded.Draw,
-                label = "Draw",
-                active = false,
-                accentColor = Color(0xFF32ADE6),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    IslandRepository.setGesturePadOpen(true)
-                }
-            )
         }
     }
 }

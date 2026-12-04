@@ -144,7 +144,7 @@ data class IslandSettings(
     val mutedPackages: Set<String> = emptySet(),
     val allowedNotifPackages: Set<String> = emptySet(),
     val filterMusicByAllowedApps: Boolean = false,
-    val showOnScreenOff: Boolean = false,
+    val showOnScreenOff: Boolean = true,
     val glowBorderWidthDp: Float = 3.0f,
     val showMusicGlow: Boolean = true,
     val showCallGlow: Boolean = true,

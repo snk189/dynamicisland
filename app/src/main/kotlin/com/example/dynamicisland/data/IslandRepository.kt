@@ -104,7 +104,7 @@ object IslandRepository {
             mutedPackages = p.getStringSet("muted_packages", emptySet())?.toSet() ?: emptySet(),
             allowedNotifPackages = p.getStringSet("allowed_notif_packages", emptySet())?.toSet() ?: emptySet(),
             filterMusicByAllowedApps = p.getBoolean("filter_music_by_allowed", false),
-            showOnScreenOff = p.getBoolean("show_on_screen_off", false),
+            showOnScreenOff = p.getBoolean("show_on_screen_off", true),
             glowBorderWidthDp = p.getFloat("glow_border_width_dp", 3.0f),
             showMusicGlow = p.getBoolean("show_music_glow", true),
             showCallGlow = p.getBoolean("show_call_glow", true),
@@ -597,17 +597,18 @@ object IslandRepository {
         val f = fraction.coerceIn(0f, 1f)
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val streams = intArrayOf(
-                AudioManager.STREAM_RING,
-                AudioManager.STREAM_ALARM,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.STREAM_NOTIFICATION
-            )
-            for (stream in streams) {
+            // Ringtone & Alarm follow the slider; Music & Notification stay muted/down
+            for (stream in intArrayOf(AudioManager.STREAM_RING, AudioManager.STREAM_ALARM)) {
                 try {
                     val max = am.getStreamMaxVolume(stream)
                     val target = if (f <= 0.02f) 0 else (f * max).toInt().coerceIn(0, max)
                     am.setStreamVolume(stream, target, 0)
+                } catch (_: Exception) {
+                }
+            }
+            for (stream in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION)) {
+                try {
+                    am.setStreamVolume(stream, 0, 0)
                 } catch (_: Exception) {
                 }
             }
