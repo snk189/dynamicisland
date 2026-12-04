@@ -105,33 +105,10 @@ fun NotifAppsScreen() {
             color = Color.White
         )
         Text(
-            text = "Only selected apps pop up notifications. Enable the switch below to also restrict Music to selected apps (e.g. YouTube Music only).",
+            text = "Only selected apps will show notifications & music on the Dynamic Island.",
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp
         )
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF161618))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Only Selected Music Apps", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Ignores background YouTube/browser media", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
-            }
-            Switch(
-                checked = settings.filterMusicByAllowedApps,
-                onCheckedChange = { v ->
-                    IslandRepository.updateSettings { it.copy(filterMusicByAllowedApps = v) }
-                }
-            )
-        }
 
         Spacer(Modifier.height(12.dp))
 

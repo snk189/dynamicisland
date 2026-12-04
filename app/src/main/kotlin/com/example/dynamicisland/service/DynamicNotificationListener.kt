@@ -174,10 +174,9 @@ class DynamicNotificationListener : NotificationListenerService() {
     }
 
     private fun updateActiveMediaController(controllers: List<MediaController>) {
-        val s = IslandRepository.settings.value
         val eligible = controllers.filter { ctrl ->
             !IslandRepository.isAppMuted(ctrl.packageName) &&
-                (!s.filterMusicByAllowedApps || s.allowedNotifPackages.contains(ctrl.packageName))
+                IslandRepository.isNotifAllowed(ctrl.packageName)
         }
         val preferred = eligible.firstOrNull {
             it.playbackState?.state == PlaybackState.STATE_PLAYING
@@ -207,9 +206,8 @@ class DynamicNotificationListener : NotificationListenerService() {
 
     private fun publishCurrentMedia() {
         val ctrl = activeController ?: return
-        val s = IslandRepository.settings.value
         if (IslandRepository.isAppMuted(ctrl.packageName) ||
-            (s.filterMusicByAllowedApps && !s.allowedNotifPackages.contains(ctrl.packageName))
+            !IslandRepository.isNotifAllowed(ctrl.packageName)
         ) {
             IslandRepository.updateMusic(null)
             return

@@ -86,6 +86,7 @@ fun HomeDashboardScreen(
     val settings by IslandRepository.settings.collectAsState()
     val notch by IslandRepository.notchGeometry.collectAsState()
     val context = LocalContext.current
+    val (curCode, curName) = remember { WifiOtaUpdater.getCurrentVersion(context) }
 
     Column(
         modifier = Modifier
@@ -94,12 +95,24 @@ fun HomeDashboardScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "Dynamic Island",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Dynamic Island",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = "v$curName ($curCode)",
+                color = Color(0xFF0A84FF),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            )
+        }
 
         // Master Toggle Card
         Card(
@@ -400,6 +413,14 @@ private fun WifiOtaUpdateCard() {
                     fontSize = 16.sp
                 )
             }
+            Text(
+                text = "Installed: v$curName (build $curCode)  •  Latest: ${
+                    updateInfo?.let { "v${it.remoteVersionName} (build ${it.remoteVersionCode})" } ?: "Checking..."
+                }",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
             Text(
                 text = "Phone Wi-Fi IP: $phoneIp",
                 color = Color.White.copy(alpha = 0.65f),
