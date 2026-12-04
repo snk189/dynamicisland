@@ -103,7 +103,12 @@ object IslandRepository {
             autoCheckUpdates = p.getBoolean("auto_check_updates", true),
             mutedPackages = p.getStringSet("muted_packages", emptySet())?.toSet() ?: emptySet(),
             allowedNotifPackages = p.getStringSet("allowed_notif_packages", emptySet())?.toSet() ?: emptySet(),
-            showOnScreenOff = p.getBoolean("show_on_screen_off", false)
+            filterMusicByAllowedApps = p.getBoolean("filter_music_by_allowed", false),
+            showOnScreenOff = p.getBoolean("show_on_screen_off", false),
+            glowBorderWidthDp = p.getFloat("glow_border_width_dp", 3.0f),
+            showMusicGlow = p.getBoolean("show_music_glow", true),
+            showCallGlow = p.getBoolean("show_call_glow", true),
+            showBatteryGlow = p.getBoolean("show_battery_glow", true)
         )
 
         if (p.contains("notch_center_x")) {
@@ -146,7 +151,12 @@ object IslandRepository {
             putBoolean("auto_check_updates", updated.autoCheckUpdates)
             putStringSet("muted_packages", updated.mutedPackages)
             putStringSet("allowed_notif_packages", updated.allowedNotifPackages)
+            putBoolean("filter_music_by_allowed", updated.filterMusicByAllowedApps)
             putBoolean("show_on_screen_off", updated.showOnScreenOff)
+            putFloat("glow_border_width_dp", updated.glowBorderWidthDp)
+            putBoolean("show_music_glow", updated.showMusicGlow)
+            putBoolean("show_call_glow", updated.showCallGlow)
+            putBoolean("show_battery_glow", updated.showBatteryGlow)
             apply()
         }
     }

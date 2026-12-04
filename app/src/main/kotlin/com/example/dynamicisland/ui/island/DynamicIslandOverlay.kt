@@ -258,10 +258,10 @@ fun DynamicIslandOverlay() {
         null -> Color(0xFF3A3A3C)
     }
 
-    val ringColors = when (primaryTab) {
-        ActiveIslandTab.MUSIC -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
-        ActiveIslandTab.CALL -> listOf(callYellowA, callYellowB, Color(0xFFFFFF00), callYellowA)
-        ActiveIslandTab.BATTERY -> listOf(batteryGreenA, batteryGreenB, Color(0xFF00E676), batteryGreenA)
+    val ringColors = when {
+        primaryTab == ActiveIslandTab.MUSIC && settings.showMusicGlow -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
+        primaryTab == ActiveIslandTab.CALL && settings.showCallGlow -> listOf(callYellowA, callYellowB, Color(0xFFFFFF00), callYellowA)
+        primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> listOf(batteryGreenA, batteryGreenB, Color(0xFF00E676), batteryGreenA)
         else -> null
     }
 
@@ -379,7 +379,7 @@ fun DynamicIslandOverlay() {
                 .clip(shape)
                 .background(Color.Black)
                 .border(
-                    width = if (ringColors != null) 3.dp else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.dp else 1.dp,
+                    width = if (ringColors != null) settings.glowBorderWidthDp.dp else if (settings.themeStyle == IslandThemeStyle.NEON_EDGE) 2.dp else 1.dp,
                     brush = borderBrush,
                     shape = shape
                 )

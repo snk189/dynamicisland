@@ -124,6 +124,23 @@ fun NotchSettingsScreen() {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
+                Spacer(Modifier.height(4.dp))
+                SliderRow(
+                    label = "Glow Border Thickness (${String.format("%.1f", settings.glowBorderWidthDp)} dp)",
+                    value = settings.glowBorderWidthDp,
+                    range = 1.0f..4.5f
+                ) { v -> IslandRepository.updateSettings { it.copy(glowBorderWidthDp = v) } }
+
+                ToggleRow("Music Alternating Neon Glow", settings.showMusicGlow) { v ->
+                    IslandRepository.updateSettings { it.copy(showMusicGlow = v) }
+                }
+                ToggleRow("Call Alternating Yellow Glow", settings.showCallGlow) { v ->
+                    IslandRepository.updateSettings { it.copy(showCallGlow = v) }
+                }
+                ToggleRow("Charging Alternating Green Glow", settings.showBatteryGlow) { v ->
+                    IslandRepository.updateSettings { it.copy(showBatteryGlow = v) }
+                }
             }
         }
 

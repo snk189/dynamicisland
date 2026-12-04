@@ -142,7 +142,12 @@ data class IslandSettings(
     val autoCheckUpdates: Boolean = true,
     val mutedPackages: Set<String> = emptySet(),
     val allowedNotifPackages: Set<String> = emptySet(),
-    val showOnScreenOff: Boolean = false
+    val filterMusicByAllowedApps: Boolean = false,
+    val showOnScreenOff: Boolean = false,
+    val glowBorderWidthDp: Float = 3.0f,
+    val showMusicGlow: Boolean = true,
+    val showCallGlow: Boolean = true,
+    val showBatteryGlow: Boolean = true
 )
 
 data class IslandUiState(

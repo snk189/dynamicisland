@@ -32,7 +32,7 @@ class AodPillActivity : ComponentActivity() {
         }
 
         window.attributes = window.attributes.apply {
-            screenBrightness = 0.04f
+            screenBrightness = 0.85f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
