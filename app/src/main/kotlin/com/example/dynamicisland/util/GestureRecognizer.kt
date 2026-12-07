@@ -47,7 +47,7 @@ data class CustomGesture(
 object GestureStore {
     private const val PREFS = "dynamic_island_gestures"
     private const val KEY_JSON = "custom_gestures_json"
-    private const val POINTS_PER_GESTURE = 48
+    private const val POINTS_PER_GESTURE = 64
 
     private var prefs: SharedPreferences? = null
     private val _gestures = MutableStateFlow<List<CustomGesture>>(emptyList())
@@ -113,16 +113,17 @@ object GestureStore {
             val gStrokes = if (g.strokes.isNotEmpty()) g.strokes else listOf(g.points)
             if (gStrokes.sumOf { it.size } < 4) continue
             val templatePts = normalizeMultiStroke(gStrokes).flatten()
-            val d = chamferDistance(candidatePts, templatePts)
+            val strokePenalty = if (nonEmpty.size != gStrokes.size) 0.035f else 0f
+            val d = chamferDistance(candidatePts, templatePts) + strokePenalty
             if (d < bestDist) {
                 bestDist = d
                 bestGesture = g
             }
         }
 
-        // Strict threshold: 0.16f rejects random scribbles and prevents wrong matches
-        return if (bestGesture != null && bestDist <= 0.16f) {
-            bestGesture to (1f - (bestDist / 0.16f)).coerceIn(0f, 1f)
+        // Balanced threshold: 0.26f accommodates natural human drawing variation
+        return if (bestGesture != null && bestDist <= 0.26f) {
+            bestGesture to (1f - (bestDist / 0.26f)).coerceIn(0f, 1f)
         } else {
             null
         }
@@ -367,15 +368,19 @@ object GestureStore {
             if (p.y < minY) minY = p.y
             if (p.y > maxY) maxY = p.y
         }
-        val scale = max(maxX - minX, maxY - minY).coerceAtLeast(1e-4f)
+        val spanX = (maxX - minX).coerceAtLeast(1e-4f)
+        val spanY = (maxY - minY).coerceAtLeast(1e-4f)
+        val maxSpan = max(spanX, spanY)
+        val scaleX = if (spanX > 0.25f * maxSpan) (0.5f * maxSpan + 0.5f * spanX) else maxSpan
+        val scaleY = if (spanY > 0.25f * maxSpan) (0.5f * maxSpan + 0.5f * spanY) else maxSpan
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
 
         val totalLen = strokes.sumOf { pathLength(it).toDouble() }.toFloat().coerceAtLeast(1e-4f)
         return strokes.map { st ->
-            val share = ((pathLength(st) / totalLen) * POINTS_PER_GESTURE).toInt().coerceIn(8, 32)
+            val share = ((pathLength(st) / totalLen) * POINTS_PER_GESTURE).toInt().coerceIn(10, 40)
             val resampled = if (st.size >= 2) resample(st, share) else st
-            resampled.map { GesturePoint((it.x - cx) / scale, (it.y - cy) / scale) }
+            resampled.map { GesturePoint((it.x - cx) / scaleX, (it.y - cy) / scaleY) }
         }
     }
 }

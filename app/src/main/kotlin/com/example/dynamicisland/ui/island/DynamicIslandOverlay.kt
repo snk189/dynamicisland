@@ -422,7 +422,11 @@ fun DynamicIslandOverlay() {
                                 if (currentSettings.hapticFeedback) {
                                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 }
-                                IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
+                                if (currentMode == IslandDisplayMode.COMPACT || currentMode == IslandDisplayMode.EXPANDED) {
+                                    IslandRepository.setGesturePadOpen(true)
+                                } else {
+                                    IslandRepository.executeGestureAction(context, currentSettings.doubleTapAction)
+                                }
                             } else {
                                 lastTapTime = now
                                 if (currentSettings.hapticFeedback) {

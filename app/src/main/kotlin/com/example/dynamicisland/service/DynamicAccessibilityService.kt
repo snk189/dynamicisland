@@ -61,6 +61,11 @@ class DynamicAccessibilityService : AccessibilityService() {
                     try {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(intent)
+                        Toast.makeText(
+                            context,
+                            "Opened Network Settings (enable Accessibility to auto-tap 4G/5G)",
+                            Toast.LENGTH_SHORT
+                        ).show()
                         return
                     } catch (_: Exception) {
                     }
