@@ -283,21 +283,16 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
             )
             val dialColor = if (timer.isRunning) Color(0xFFFF9F0A) else Color(0xFFFF9F0A).copy(alpha = 0.45f)
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Circular Diminishing Dial (tap number to add +1m)
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .clickable { IslandRepository.addTimerSeconds(60) }
+                    modifier = Modifier.size(188.dp)
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                        val stroke = 5.5.dp.toPx()
+                    Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                        val stroke = 7.dp.toPx()
                         drawArc(
                             color = Color.White.copy(alpha = 0.12f),
                             startAngle = 0f,
@@ -313,84 +308,70 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
                             style = Stroke(width = stroke, cap = StrokeCap.Round)
                         )
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = timeText,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = if (hrs > 0) 14.sp else 17.sp
-                        )
-                        Text(
-                            text = if (timer.isRunning) "+1m tap" else "PAUSED",
-                            color = Color(0xFFFF9F0A),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 9.sp
-                        )
-                    }
-                }
 
-                // Timer Label & Controls (Pause/Resume, Reset, Stop/Close, +5m)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     ) {
                         Text(
-                            text = timer.label,
-                            color = Color.White.copy(alpha = 0.9f),
+                            text = if (timer.isRunning) timer.label else "PAUSED",
+                            color = if (timer.isRunning) Color.White.copy(alpha = 0.72f) else Color(0xFFFF9F0A),
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            fontSize = 11.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Box(
-                            contentAlignment = Alignment.Center,
+
+                        // Tap countdown number to add +1m
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFFF9F0A).copy(alpha = 0.18f))
-                                .border(0.75.dp, Color(0xFFFF9F0A).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                                .clickable { IslandRepository.addTimerSeconds(300) }
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { IslandRepository.addTimerSeconds(60) }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "+5m",
-                                color = Color(0xFFFF9F0A),
+                                text = timeText,
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = if (hrs > 0) 21.sp else 26.sp
+                            )
+                            Text(
+                                text = "+1m tap",
+                                color = Color(0xFFFF9F0A),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 9.sp
                             )
                         }
-                    }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LockTimerControlButton(
-                            icon = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (timer.isRunning) "Pause" else "Resume",
-                            tint = Color(0xFFFF9F0A),
-                            bgColor = Color(0xFFFF9F0A).copy(alpha = 0.22f),
-                            onClick = { IslandRepository.toggleTimerPause() }
-                        )
-                        LockTimerControlButton(
-                            icon = Icons.Rounded.Replay,
-                            contentDescription = "Reset",
-                            tint = Color.White,
-                            bgColor = Color.White.copy(alpha = 0.14f),
-                            onClick = { IslandRepository.resetTimer() }
-                        )
-                        LockTimerControlButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = "Stop",
-                            tint = Color(0xFFFF453A),
-                            bgColor = Color(0xFFFF453A).copy(alpha = 0.22f),
-                            onClick = { IslandRepository.cancelTimer() }
-                        )
+                        // Pause/Resume, Reset, Stop/Close inside the circle
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LockTimerControlButton(
+                                icon = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (timer.isRunning) "Pause" else "Resume",
+                                tint = Color(0xFFFF9F0A),
+                                bgColor = Color(0xFFFF9F0A).copy(alpha = 0.22f),
+                                onClick = { IslandRepository.toggleTimerPause() }
+                            )
+                            LockTimerControlButton(
+                                icon = Icons.Rounded.Replay,
+                                contentDescription = "Reset",
+                                tint = Color.White,
+                                bgColor = Color.White.copy(alpha = 0.14f),
+                                onClick = { IslandRepository.resetTimer() }
+                            )
+                            LockTimerControlButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "Stop",
+                                tint = Color(0xFFFF453A),
+                                bgColor = Color(0xFFFF453A).copy(alpha = 0.22f),
+                                onClick = { IslandRepository.cancelTimer() }
+                            )
+                        }
                     }
                 }
             }
@@ -460,7 +441,7 @@ private fun LockTimerControlButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(34.dp)
+            .size(30.dp)
             .clip(CircleShape)
             .background(bgColor)
             .clickable(onClick = onClick)
@@ -469,7 +450,7 @@ private fun LockTimerControlButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
         )
     }
 }
