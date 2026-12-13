@@ -475,6 +475,22 @@ object IslandRepository {
         }
     }
 
+    fun addTimerSeconds(extraSeconds: Int) {
+        _uiState.update { state ->
+            val t = state.timer ?: return@update state
+            val newRemaining = (t.remainingSeconds + extraSeconds).coerceAtLeast(1)
+            val newTotal = maxOf(t.totalSeconds, newRemaining)
+            state.copy(timer = t.copy(remainingSeconds = newRemaining, totalSeconds = newTotal))
+        }
+    }
+
+    fun resetTimer() {
+        _uiState.update { state ->
+            val t = state.timer ?: return@update state
+            state.copy(timer = t.copy(remainingSeconds = t.totalSeconds, isRunning = false))
+        }
+    }
+
     fun cancelTimer() {
         timerJob?.cancel()
         _uiState.update { it.copy(timer = null, selectedTab = null) }

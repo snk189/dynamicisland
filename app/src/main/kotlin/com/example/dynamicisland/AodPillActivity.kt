@@ -11,8 +11,12 @@ import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -27,12 +31,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -45,6 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -255,23 +265,75 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (timer != null) {
-            val mins = timer.remainingSeconds / 60
+            val hrs = timer.remainingSeconds / 3600
+            val mins = (timer.remainingSeconds % 3600) / 60
             val secs = timer.remainingSeconds % 60
-            val progress = if (timer.totalSeconds > 0) {
+            val timeText = if (hrs > 0) {
+                String.format(Locale.getDefault(), "%d:%02d:%02d", hrs, mins, secs)
+            } else {
+                String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
+            }
+            val rawProgress = if (timer.totalSeconds > 0) {
                 (timer.remainingSeconds.toFloat() / timer.totalSeconds.toFloat()).coerceIn(0f, 1f)
             } else 0f
+            val animProgress by animateFloatAsState(
+                targetValue = rawProgress,
+                animationSpec = tween(durationMillis = 450),
+                label = "timerDialProgress"
+            )
+            val dialColor = if (timer.isRunning) Color(0xFFFF9F0A) else Color(0xFFFF9F0A).copy(alpha = 0.45f)
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Timer,
-                    contentDescription = null,
-                    tint = Color(0xFFFF9F0A),
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                // Circular Diminishing Dial (tap number to add +1m)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .clickable { IslandRepository.addTimerSeconds(60) }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                        val stroke = 5.5.dp.toPx()
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.12f),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = dialColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * animProgress,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = timeText,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (hrs > 0) 14.sp else 17.sp
+                        )
+                        Text(
+                            text = if (timer.isRunning) "+1m tap" else "PAUSED",
+                            color = Color(0xFFFF9F0A),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+
+                // Timer Label & Controls (Pause/Resume, Reset, Stop/Close, +5m)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -279,29 +341,57 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
                     ) {
                         Text(
                             text = timer.label,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.9f),
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = String.format(Locale.getDefault(), "%02d:%02d left", mins, secs),
-                            color = Color(0xFFFF9F0A),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFFF9F0A).copy(alpha = 0.18f))
+                                .border(0.75.dp, Color(0xFFFF9F0A).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable { IslandRepository.addTimerSeconds(300) }
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "+5m",
+                                color = Color(0xFFFF9F0A),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LockTimerControlButton(
+                            icon = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (timer.isRunning) "Pause" else "Resume",
+                            tint = Color(0xFFFF9F0A),
+                            bgColor = Color(0xFFFF9F0A).copy(alpha = 0.22f),
+                            onClick = { IslandRepository.toggleTimerPause() }
+                        )
+                        LockTimerControlButton(
+                            icon = Icons.Rounded.Replay,
+                            contentDescription = "Reset",
+                            tint = Color.White,
+                            bgColor = Color.White.copy(alpha = 0.14f),
+                            onClick = { IslandRepository.resetTimer() }
+                        )
+                        LockTimerControlButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Stop",
+                            tint = Color(0xFFFF453A),
+                            bgColor = Color(0xFFFF453A).copy(alpha = 0.22f),
+                            onClick = { IslandRepository.cancelTimer() }
                         )
                     }
-                    Spacer(Modifier.height(5.dp))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = Color(0xFFFF9F0A),
-                        trackColor = Color.White.copy(alpha = 0.14f)
-                    )
                 }
             }
         }
@@ -356,5 +446,30 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LockTimerControlButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    bgColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
