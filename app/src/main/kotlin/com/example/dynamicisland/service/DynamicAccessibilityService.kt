@@ -84,12 +84,23 @@ class DynamicAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var automationState = 0
+    private var lastStepClickMs = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val timeoutRunnable = Runnable {
         if (automationState > 0) {
             Toast.makeText(this, "Network Automation failed or timed out.", Toast.LENGTH_SHORT).show()
         }
         automationState = 0
+    }
+    private val retryRunnable = object : Runnable {
+        override fun run() {
+            if (automationState in 1..3) {
+                handleNetworkAutomation()
+                if (automationState in 1..3) {
+                    handler.postDelayed(this, 350L)
+                }
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -213,8 +224,11 @@ class DynamicAccessibilityService : AccessibilityService() {
 
     private fun startNetworkAutomation() {
         automationState = 1
+        lastStepClickMs = 0L
         handler.removeCallbacks(timeoutRunnable)
-        handler.postDelayed(timeoutRunnable, 10000L)
+        handler.removeCallbacks(retryRunnable)
+        handler.postDelayed(timeoutRunnable, 12000L)
+        handler.postDelayed(retryRunnable, 450L)
 
         val intent = Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -265,40 +279,78 @@ class DynamicAccessibilityService : AccessibilityService() {
     }
 
     private fun handleNetworkAutomation() {
+        val now = System.currentTimeMillis()
+        if (now - lastStepClickMs < 350L) return
         val rootNode = rootInActiveWindow ?: return
+
+        val nextMode = !networkPrefs.is5GEnabled
+        val targetText = if (nextMode) networkPrefs.network5gName else networkPrefs.network4gName
 
         when (automationState) {
             1 -> {
-                if (clickNodeWithText(rootNode, networkPrefs.simName)) {
+                if (clickNodeWithText(rootNode, targetText)) {
+                    finishNetworkSwitch(nextMode)
+                } else if (clickNodeWithText(rootNode, networkPrefs.networkMenuName)) {
+                    lastStepClickMs = now
+                    automationState = 3
+                } else if (clickNodeWithText(rootNode, networkPrefs.simName)) {
+                    lastStepClickMs = now
                     automationState = 2
+                } else {
+                    scrollForwardOnce(rootNode)
+                    lastStepClickMs = now
                 }
             }
             2 -> {
-                if (clickNodeWithText(rootNode, networkPrefs.networkMenuName)) {
+                if (clickNodeWithText(rootNode, targetText)) {
+                    finishNetworkSwitch(nextMode)
+                } else if (clickNodeWithText(rootNode, networkPrefs.networkMenuName)) {
+                    lastStepClickMs = now
                     automationState = 3
+                } else {
+                    scrollForwardOnce(rootNode)
+                    lastStepClickMs = now
                 }
             }
             3 -> {
-                val nextMode = !networkPrefs.is5GEnabled
-                val targetText = if (nextMode) networkPrefs.network5gName else networkPrefs.network4gName
                 if (clickNodeWithText(rootNode, targetText)) {
-                    networkPrefs.is5GEnabled = nextMode
-                    automationState = 4
-                    handler.removeCallbacks(timeoutRunnable)
-
-                    Toast.makeText(
-                        this,
-                        "Switched to ${if (nextMode) "5G" else "4G"} successfully!",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 400L)
-                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 800L)
-                    handler.postDelayed({ automationState = 0 }, 1000L)
+                    finishNetworkSwitch(nextMode)
+                } else {
+                    scrollForwardOnce(rootNode)
+                    lastStepClickMs = now
                 }
             }
         }
+    }
+
+    private fun finishNetworkSwitch(nextMode: Boolean) {
+        networkPrefs.is5GEnabled = nextMode
+        automationState = 4
+        lastStepClickMs = System.currentTimeMillis()
+        handler.removeCallbacks(timeoutRunnable)
+        handler.removeCallbacks(retryRunnable)
+
+        Toast.makeText(
+            this,
+            "Switched to ${if (nextMode) "5G" else "4G"} successfully!",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 400L)
+        handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 800L)
+        handler.postDelayed({ automationState = 0 }, 1000L)
+    }
+
+    private fun scrollForwardOnce(node: AccessibilityNodeInfo): Boolean {
+        if (node.isScrollable) {
+            return node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i)
+            if (child != null && scrollForwardOnce(child)) return true
+        }
+        return false
     }
 
     private fun doesNodeContainText(node: AccessibilityNodeInfo?, text: String): Boolean {
@@ -329,6 +381,7 @@ class DynamicAccessibilityService : AccessibilityService() {
             }
             val clicked = clickableNode != null && clickableNode.isClickable &&
                 clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (clicked) return true
 
             if (!rect.isEmpty) {
                 val path = Path().apply {
@@ -339,7 +392,6 @@ class DynamicAccessibilityService : AccessibilityService() {
                 dispatchGesture(gestureBuilder.build(), null, null)
                 return true
             }
-            if (clicked) return true
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
