@@ -278,10 +278,20 @@ class DynamicAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun findSettingsRoot(): AccessibilityNodeInfo? {
+        val active = rootInActiveWindow
+        if (active?.packageName?.toString() in setOf("com.android.settings", "com.android.phone")) {
+            return active
+        }
+        return windows?.firstOrNull {
+            it.root?.packageName?.toString() in setOf("com.android.settings", "com.android.phone")
+        }?.root ?: active
+    }
+
     private fun handleNetworkAutomation() {
         val now = System.currentTimeMillis()
         if (now - lastStepClickMs < 350L) return
-        val rootNode = rootInActiveWindow ?: return
+        val rootNode = findSettingsRoot() ?: return
 
         val nextMode = !networkPrefs.is5GEnabled
         val targetText = if (nextMode) networkPrefs.network5gName else networkPrefs.network4gName
