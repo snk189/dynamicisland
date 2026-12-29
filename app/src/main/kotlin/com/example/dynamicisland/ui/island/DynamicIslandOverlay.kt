@@ -276,16 +276,16 @@ fun DynamicIslandOverlay() {
     val batteryChargeBlueA = Color(0xFF00E5FF)
     val batteryChargeBlueB = Color(0xFF32ADE6)
     val batteryChargeBlueC = Color(0xFF64D2FF)
-    val batteryAmberA = Color(0xFFFF9F0A)
-    val batteryAmberB = Color(0xFFFFB300)
-    val batteryAmberC = Color(0xFFFF6D00)
+    val batteryRedA = Color(0xFFFF3B30)
+    val batteryRedB = Color(0xFFFF453A)
+    val batteryRedC = Color(0xFFD70015)
 
     val accentColor = when (primaryTab) {
         ActiveIslandTab.MUSIC -> musicLightA
         ActiveIslandTab.CALL -> callYellowA
         ActiveIslandTab.BATTERY -> when {
+            isBatteryLow -> batteryRedA
             isBatteryFull -> batteryGreenA
-            isBatteryLow -> batteryAmberA
             else -> batteryChargeBlueA
         }
         ActiveIslandTab.BLUETOOTH -> Color(0xFF0A84FF)
@@ -298,8 +298,8 @@ fun DynamicIslandOverlay() {
         primaryTab == ActiveIslandTab.MUSIC && settings.showMusicGlow -> listOf(musicLightA, musicLightB, musicLightC, musicLightA)
         primaryTab == ActiveIslandTab.CALL && settings.showCallGlow -> listOf(callYellowA, callYellowB, callYellowC, callYellowA)
         primaryTab == ActiveIslandTab.BATTERY && settings.showBatteryGlow -> when {
+            isBatteryLow -> listOf(batteryRedA, batteryRedB, batteryRedC, batteryRedA)
             isBatteryFull -> listOf(batteryGreenA, batteryGreenB, batteryGreenC, batteryGreenA)
-            isBatteryLow -> listOf(batteryAmberA, batteryAmberB, batteryAmberC, batteryAmberA)
             else -> listOf(batteryChargeBlueA, batteryChargeBlueB, batteryChargeBlueC, batteryChargeBlueA)
         }
         else -> null
@@ -649,15 +649,20 @@ private fun CompactContent(
             ActiveIslandTab.BATTERY -> {
                 val bat = uiState.battery
                 if (bat != null) {
+                    val batTint = when {
+                        bat.level < 20 -> Color(0xFFFF3B30)
+                        bat.level >= 100 -> Color(0xFF00E676)
+                        else -> Color(0xFF00E5FF)
+                    }
                     Icon(
                         imageVector = Icons.Rounded.BatteryChargingFull,
                         contentDescription = null,
-                        tint = Color(0xFF30D158),
+                        tint = batTint,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "${bat.level}%",
-                        color = Color(0xFF30D158),
+                        color = batTint,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -747,17 +752,28 @@ private fun ExpandedContent(
             }
             ActiveIslandTab.BATTERY -> {
                 val bat = uiState.battery
+                val level = bat?.level ?: 100
+                val batTint = when {
+                    level < 20 -> Color(0xFFFF3B30)
+                    level >= 100 -> Color(0xFF00E676)
+                    else -> Color(0xFF00E5FF)
+                }
+                val batLabel = when {
+                    level >= 100 -> "Charged"
+                    bat?.isCharging == true -> "Charging"
+                    else -> "Battery"
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Icon(
                         imageVector = Icons.Rounded.BatteryChargingFull,
                         contentDescription = null,
-                        tint = Color(0xFF30D158),
+                        tint = batTint,
                         modifier = Modifier.size(34.dp)
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Charging", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("${bat?.level ?: 100}% Battery", color = Color(0xFF30D158), fontSize = 13.sp)
+                        Text(batLabel, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("$level% Battery", color = batTint, fontSize = 13.sp)
                     }
                 }
             }

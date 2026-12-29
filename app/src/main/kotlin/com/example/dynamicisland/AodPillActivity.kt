@@ -215,7 +215,7 @@ class AodPillActivity : ComponentActivity(), SensorEventListener {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         window.attributes = window.attributes.apply {
-            screenBrightness = if (near) 0.0f else 0.25f
+            screenBrightness = if (near) 0.0f else 0.09f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
@@ -316,8 +316,8 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
         modifier = Modifier
             .width(276.dp)
             .clip(shape)
-            .background(Color(0xFF0A0A0C))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .background(Color.Black)
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
             .pointerInput(Unit) {
                 detectTapGestures { /* Keep lock-screen pill open when tapping inside */ }
             }
@@ -326,10 +326,15 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
     ) {
 
         val batColor = when {
-            battery.level >= 100 -> Color(0xFF00E676)
-            battery.level < 20 -> Color(0xFFFF9F0A)
-            battery.isCharging -> Color(0xFF00E5FF)
-            else -> Color(0xFF64D2FF)
+            battery.level < 20 -> Color(0xFFFF3B30).copy(alpha = 0.78f)
+            battery.level >= 100 -> Color(0xFF00E676).copy(alpha = 0.75f)
+            battery.isCharging -> Color(0xFF00E5FF).copy(alpha = 0.75f)
+            else -> Color(0xFF64D2FF).copy(alpha = 0.75f)
+        }
+        val statusLabel = when {
+            battery.level >= 100 -> "Charged"
+            battery.isCharging -> "Charging"
+            else -> "Battery"
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -349,8 +354,8 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (battery.isCharging) "Charging" else "Battery",
-                        color = Color.White.copy(alpha = 0.85f),
+                        text = statusLabel,
+                        color = Color.White.copy(alpha = 0.65f),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
@@ -369,7 +374,7 @@ private fun LockScreenEnlargedPill(uiState: IslandUiState) {
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp)),
                     color = batColor,
-                    trackColor = Color.White.copy(alpha = 0.14f)
+                    trackColor = Color.White.copy(alpha = 0.10f)
                 )
             }
         }
