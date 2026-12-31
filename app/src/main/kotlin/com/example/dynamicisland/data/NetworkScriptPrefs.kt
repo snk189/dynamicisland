@@ -8,7 +8,7 @@ class NetworkScriptPrefs(context: Context) {
         context.applicationContext.getSharedPreferences("volbright_network_prefs", Context.MODE_PRIVATE)
 
     var simName: String
-        get() = prefs.getString("sim_name", "SIM 1") ?: "SIM 1"
+        get() = prefs.getString("sim_name", "SNKJ") ?: "SNKJ"
         set(value) = prefs.edit().putString("sim_name", value).apply()
 
     var networkMenuName: String

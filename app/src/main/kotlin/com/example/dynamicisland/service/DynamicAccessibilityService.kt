@@ -49,30 +49,14 @@ class DynamicAccessibilityService : AccessibilityService() {
         var instance: DynamicAccessibilityService? = null
             private set
 
+        /**
+         * Kept for all existing call sites (island button, gesture pad, setup screen).
+         * Delegates to [NetworkAutomationManager]: Shizuku (shell/ADB, no Accessibility) first,
+         * then the Accessibility automation if that service is running, otherwise opens
+         * the network settings page.
+         */
         fun startNetworkToggle(context: Context) {
-            val svc = instance
-            if (svc == null) {
-                val intents = listOf(
-                    Intent(Settings.ACTION_DATA_ROAMING_SETTINGS),
-                    Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS),
-                    Intent(Settings.ACTION_WIRELESS_SETTINGS)
-                )
-                for (intent in intents) {
-                    try {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(intent)
-                        Toast.makeText(
-                            context,
-                            "Opened Network Settings (enable Accessibility to auto-tap 4G/5G)",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        return
-                    } catch (_: Exception) {
-                    }
-                }
-                return
-            }
-            svc.startNetworkAutomation()
+            NetworkAutomationManager.toggle(context)
         }
     }
 
@@ -222,7 +206,7 @@ class DynamicAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun startNetworkAutomation() {
+    internal fun startNetworkAutomation() {
         automationState = 1
         lastStepClickMs = 0L
         handler.removeCallbacks(timeoutRunnable)
